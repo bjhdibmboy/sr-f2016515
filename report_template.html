@@ -1624,8 +1624,13 @@ function mgWatch(sha) {
 }
 
 // ================= 散户情绪（StockTwits：发帖人自己标注看多/看空） =================
+const deEnt = t => { let x = String(t || ""); for (let k = 0; k < 2; k++) { const ta = document.createElement("textarea"); ta.innerHTML = x; x = ta.value; } return x; };
+const PROF = /\b(f+u+c+k\w*|f\*+\w*|shit\w*|bitch\w*|cunt|dick\w*|pussy|whore|retard\w*|chicks)\b/i;
 function socialAnalyze(r) {
-  const m = [].concat(r.stocktwits || []).filter(x => x.d).map(x => ({ ...x, t: Date.parse(x.d) })).sort((a, b) => a.t - b.t);
+  const tk = String(r.ticker || "").toUpperCase();
+  // 只统计第一个 $代码 就是这只股票的帖子（顺带打标签的不算）
+  const mine = x => { const c = deEnt(x.b).match(/\$([A-Za-z.]{1,8})/); return !c || c[1].toUpperCase() === tk; };
+  const m = [].concat(r.stocktwits || []).filter(x => x.d && mine(x)).map(x => ({ ...x, b: deEnt(x.b), t: Date.parse(x.d) })).sort((a, b) => a.t - b.t);
   if (m.length < 20) return null;
   const tagged = m.filter(x => x.s === "Bullish" || x.s === "Bearish");
   if (tagged.length < 10) return null;
@@ -1659,13 +1664,13 @@ function socialRead(S, newsSc, px7) {
 
 function socialHtml(S, R) {
   const ago = t => { const h = (Date.now() - t) / 36e5; return h < 1 ? Math.max(1, Math.round(h * 60)) + " 分钟前" : h < 48 ? Math.round(h) + " 小时前" : Math.round(h / 24) + " 天前"; };
-  const recent = [...S.tagged].reverse().slice(0, 6);
+  const recent = [...S.tagged].reverse().filter(x => !PROF.test(x.b) && x.b.replace(/\$[A-Za-z.]+/g, "").trim().length > 15).slice(0, 6);
   return `<div class="ptitle">散户情绪 · StockTwits <span class="tag ${R.tone}">看多 ${R.pctTxt} · ${R.lab}</span></div>
     <div class="pbar"><span class="pb-b" style="width:${(S.pct * 100).toFixed(0)}%"></span><span class="pb-base" style="left:${(S.base * 100).toFixed(0)}%" title="基准"></span></div>
     <div class="gscale"><span>看空</span><span>基准 ${(S.base * 100).toFixed(0)}%</span><span>看多</span></div>
     <div class="interp">${R.html}</div>${S.hist.length >= 2 ? '<div class="socchart"></div>' : ""}
     <details><summary>最近标了态度的帖子</summary><ul class="news">${recent.map(x => `<li><span class="tag ${x.s === "Bullish" ? "bull" : "bear"}">${x.s === "Bullish" ? "看多" : "看空"}</span>${esc(x.b)} <span class="muted">· ${ago(x.t)}</span></li>`).join("")}</ul>
-    <p class="muted">StockTwits 是美股散户的社交平台，发帖时可以自己标"看多/看空"，这里统计的就是这个标注，不需要猜语气。X（推特）的数据接口按条收费（每读一条 0.005 美元），Reddit 屏蔽了云端服务器，所以用 StockTwits 代替，它的用户群和 X 上的美股散户高度重合。每次只能拿到最新 150 条，热门股可能只覆盖几小时。</p></details>`;
+    <p class="muted">StockTwits 是美股散户的社交平台，发帖时可以自己标"看多/看空"，这里统计的就是这个标注，不需要猜语气。X（推特）的数据接口按条收费（每读一条 0.005 美元），Reddit 屏蔽了云端服务器，所以用 StockTwits 代替，它的用户群和 X 上的美股散户高度重合。每次只能拿到最新 150 条，热门股可能只覆盖几小时。只统计主要在讲这只股票的帖子（第一个 $代码 是它），展示时过滤了脏话和没内容的帖子。</p></details>`;
 }
 
 function socialChart(el, S) {
