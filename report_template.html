@@ -9,7 +9,7 @@
 <style>
 :root{--bg:#f1f5f9;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--up:#16a34a;--dn:#dc2626;--warn:#d97706;--acc:#4f46e5}
 *{box-sizing:border-box}
-#market{scroll-margin-top:96px}
+#market,#wb,#ask{scroll-margin-top:96px}
 body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:var(--bg);color:var(--ink);line-height:1.55;-webkit-text-size-adjust:100%}
 a{color:var(--acc);text-decoration:none}
 .top{background:#0f172a;color:#fff;padding:14px 16px 10px;position:sticky;top:0;z-index:10}
@@ -62,6 +62,21 @@ details{margin:10px 0;border-top:1px solid var(--line);padding-top:8px}summary{c
 ul.news{padding-left:18px;margin:6px 0}ul.news li{margin:5px 0;font-size:14px}
 ol.chain{padding-left:20px;margin:6px 0}ol.chain li{margin:4px 0;font-size:14px}
 .best{background:#eef2ff}.small td,.small th{font-size:12px;padding:5px 6px}
+.wbbar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:6px 0}
+.wbbar select,.wbbar button,.askbox button,.askbox select,.askbox input{font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer}
+.wbbar button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.wbbar label{font-size:13px;white-space:nowrap;cursor:pointer}.wbbar .grp{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.wbbar .lab{font-size:12px;color:var(--mut);font-weight:600}
+#wbchart{width:100%}
+.askbox textarea{width:100%;min-height:70px;font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;resize:vertical}
+.askbox .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.askbox input[type=password]{cursor:text;flex:1;min-width:200px}
+.askbox button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+.askbox button:disabled{opacity:.5;cursor:default}
+.qa{border-top:1px solid var(--line);padding:10px 0}.qa .q{font-weight:700;margin-bottom:4px}.qa .a{white-space:pre-wrap;font-size:15px}
+.qa .a h4{margin:8px 0 2px}.qa .st{font-size:12px;color:var(--mut);margin-top:4px}
+.quick button{font-size:12px!important;padding:3px 9px!important;border-radius:999px!important}
+@media (min-width:1100px){.wrap{max-width:1500px}}
 @media (max-width:700px){.wrap{padding:8px}.panel,.stock{padding:12px}.tiles{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}th,td{padding:6px 5px}}
 </style>
 </head>
@@ -73,6 +88,8 @@ ol.chain{padding-left:20px;margin:6px 0}ol.chain li{margin:4px 0;font-size:14px}
 <div class="sec">持仓总览</div>
 <div class="tiles" id="tiles"></div>
 <div id="total"></div>
+<div class="panel" id="wb"><div class="ptitle">图表工作台（电脑上用更舒服：拖动框选放大，双击还原，滚轮缩放）</div><div id="wbctl"></div><div id="wbchart"></div><div class="muted" id="wbnote"></div></div>
+<div class="panel" id="ask"></div>
 <div id="stocks"></div>
 <details class="panel"><summary>我的判断框架（怎么得出结论的）</summary><div id="framework"></div></details>
 <p class="muted">说明：所有结论由固定规则根据行情数据计算得出，回测基于各股票自身历史日线（不含手续费、滑点和股息），历史规律不保证未来重复。仅供个人学习参考，不构成投资建议。</p>
@@ -748,6 +765,332 @@ function renderShort(r, d, T, tiles, stocks) {
     { height: 320, margin: { l: 45, r: 10, t: 10, b: 30 }, xaxis: { type: "category", rangeslider: { visible: false }, nticks: 6 }, showlegend: false }, { displaylogo: false, responsive: true });
 }
 
+// ================= 图表工作台 =================
+const CTX = {}; let MKT = null;
+const WB = { t: null, tf: "1Y", ind: new Set(["MA20", "MA50", "MA200", "SIG", "VOL", "MACD", "RSI"]), cmp: false, cmpSet: new Set() };
+const TFS = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252], ["3Y", 756], ["5Y", 1260], ["全部", 1e9]];
+const INDS = [["MA20", "MA20"], ["MA50", "MA50"], ["MA200", "MA200"], ["BB", "布林带"], ["ST", "Supertrend"], ["LV", "支撑/阻力"], ["SIG", "有效信号"], ["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
+const isWide = () => window.innerWidth >= 900;
+
+function wbInit() {
+  const ks = Object.keys(CTX);
+  if (!ks.length || !window.Plotly) { document.getElementById("wb").style.display = "none"; return; }
+  WB.t = ks.find(k => !CTX[k].short && !CTX[k].mkt) || ks[0];
+  WB.cmpSet = new Set(ks.filter(k => !CTX[k].mkt).slice(0, 6));
+  const ctl = document.getElementById("wbctl");
+  ctl.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.m != null) WB.cmp = b.dataset.m === "1";
+    if (b.dataset.tf) WB.tf = b.dataset.tf;
+    wbCtl(); wbDraw();
+  });
+  ctl.addEventListener("change", e => {
+    const x = e.target;
+    if (x.id === "wbt") WB.t = x.value;
+    if (x.dataset.i) x.checked ? WB.ind.add(x.dataset.i) : WB.ind.delete(x.dataset.i);
+    if (x.dataset.c) x.checked ? WB.cmpSet.add(x.dataset.c) : WB.cmpSet.delete(x.dataset.c);
+    wbDraw();
+  });
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(wbDraw, 300); });
+  wbCtl(); wbDraw();
+}
+
+function wbCtl() {
+  const ks = Object.keys(CTX);
+  const btn = (attr, v, on, label) => `<button data-${attr}="${v}" class="${on ? "on" : ""}">${label}</button>`;
+  document.getElementById("wbctl").innerHTML = `<div class="wbbar">
+    <span class="grp"><span class="lab">模式</span>${btn("m", 0, !WB.cmp, "单只 K 线")}${btn("m", 1, WB.cmp, "多只对比")}</span>
+    ${WB.cmp ? `<span class="grp"><span class="lab">对比</span>${ks.map(k => `<label><input type="checkbox" data-c="${esc(k)}" ${WB.cmpSet.has(k) ? "checked" : ""}> ${esc(k)}</label>`).join("")}</span>`
+      : `<span class="grp"><span class="lab">股票</span><select id="wbt">${ks.map(k => `<option value="${esc(k)}" ${k === WB.t ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></span>`}
+    <span class="grp"><span class="lab">时间</span>${TFS.map(([k]) => btn("tf", k, k === WB.tf, k)).join("")}</span></div>
+    ${WB.cmp ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}`;
+}
+
+function wbDraw() {
+  const el = document.getElementById("wbchart");
+  Plotly.purge(el); el.innerHTML = "";
+  try { WB.cmp ? wbCompare(el) : wbSingle(el); } catch (e) { console.error(e); el.innerHTML = `<p class="down">图表出错：${esc(e.message)}</p>`; }
+}
+
+const wbBars = () => TFS.find(x => x[0] === WB.tf)[1];
+const wbHeight = panes => isWide() ? Math.max(560, Math.min(980, window.innerHeight * 0.82, 430 + panes * 130)) : 380 + panes * 95;
+const RB = [{ bounds: ["sat", "mon"] }];
+
+function wbSingle(el) {
+  const C = CTX[WB.t], d = C.d, I = C.I, n = d.c.length;
+  const s = Math.max(0, n - wbBars()), cut = a => a.slice(s), x = cut(d.t);
+  const up = "#16a34a", dn = "#dc2626", on = k => WB.ind.has(k) && I;
+  const subs = [["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]].filter(([k]) => k === "VOL" ? WB.ind.has(k) : on(k));
+  // 价格区占 3 份，每个副图 1 份
+  const gap = 0.025, tot = 3 + subs.length, unit = (1 - gap * subs.length) / tot;
+  const dom = {}; let top = 1;
+  dom.y = [top - 3 * unit, top]; top -= 3 * unit + gap;
+  subs.forEach(([k], j) => { dom[k] = [Math.max(0, top - unit), top]; top -= unit + gap; });
+  const yname = {}; subs.forEach(([k], j) => yname[k] = "y" + (j + 2));
+  const line = (y, name, color, ax = "y", ex = {}) => ({ x, y: cut(y), name, type: "scatter", mode: "lines", line: { width: 1.3, color, ...(ex.line || {}) }, ...ex, yaxis: ax, hoverlabel: { namelength: -1 } });
+  const T = [];
+  const candles = x.length <= 1300;
+  T.push(candles ? { x, open: cut(d.o), high: cut(d.h), low: cut(d.l), close: cut(d.c), type: "candlestick", name: WB.t, increasing: { line: { color: up, width: 1 } }, decreasing: { line: { color: dn, width: 1 } } }
+    : line(d.c, WB.t + " 收盘", "#0f172a"));
+  if (on("MA20")) T.push(line(I.ma20, "MA20", "#f59e0b"));
+  if (on("MA50")) T.push(line(I.ma50, "MA50", "#2563eb"));
+  if (on("MA200")) T.push(line(I.ma200, "MA200", "#7c3aed", "y", { line: { width: 1.8 } }));
+  if (on("BB")) { T.push(line(I.bbu, "布林上轨", "#9ca3af", "y", { line: { width: 0.8, dash: "dot" } })); T.push(line(I.bbl, "布林下轨", "#9ca3af", "y", { line: { width: 0.8, dash: "dot" }, fill: "tonexty", fillcolor: "rgba(156,163,175,0.1)" })); }
+  if (on("ST")) { T.push(line(I.st.map((v, i) => I.stUp[i] ? v : null), "Supertrend多", up, "y", { line: { width: 1.5, dash: "dash" } })); T.push(line(I.st.map((v, i) => I.stUp[i] ? null : v), "Supertrend空", dn, "y", { line: { width: 1.5, dash: "dash" } })); }
+  const shapes = [], ann = [];
+  const hline = (ax, y, color, dash = "dot", w = 1) => shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, yref: ax, y0: y, y1: y, line: { color, dash, width: w } });
+  let sigNote = "";
+  if (on("SIG") && C.ES) {
+    // 只标历史上对这只股票有效的信号（样本 ≥8 次、20 日超额方向正确且 >1%）
+    const good = C.ES.rows.filter(r => r.n >= 8 && ((r.tone === "bull" && r.edge20 > 0.01) || (r.tone === "bear" && r.edge20 < -0.01)));
+    for (const g of good) {
+      const xs = [], ys = [], tx = []; let last = -99;
+      for (let i = Math.max(s, 1); i < n; i++) if (g.f(i)) { if (i - last < 5) continue; last = i; xs.push(d.t[i]); ys.push(g.tone === "bull" ? d.l[i] * 0.985 : d.h[i] * 1.015); tx.push(`${g.name}｜历史20日超额 ${P(g.edge20)}（${g.n}次）`); }
+      if (xs.length) T.push({ x: xs, y: ys, text: tx, type: "scatter", mode: "markers", name: g.name.replace(/（.*?）/g, ""), hovertemplate: "%{text}<extra></extra>", marker: { symbol: g.tone === "bull" ? "triangle-up" : "triangle-down", size: 10, color: g.tone === "bull" ? up : dn, line: { width: 1, color: "#fff" } } });
+    }
+    sigNote = good.length ? `三角形 = 在 ${esc(WB.t)} 上历史有效的信号（${good.map(g => esc(g.name.replace(/（.*?）/g, ""))).join("、")}），无效的不画，免得干扰。` : `${esc(WB.t)} 没有历史上稳定有效的单一信号，所以不画买卖点。`;
+  }
+  if (on("LV")) {
+    const L = levels(d, I);
+    L.sup.slice(0, 3).forEach(([nm, v]) => { hline("y", v, up, "dash"); ann.push({ xref: "paper", x: 0, xanchor: "left", yref: "y", y: v, yanchor: "top", text: `支撑 ${f2(v)} ${nm}`, showarrow: false, font: { size: 10, color: up }, bgcolor: "rgba(255,255,255,.7)" }); });
+    L.res.slice(0, 3).forEach(([nm, v]) => { hline("y", v, dn, "dash"); ann.push({ xref: "paper", x: 0, xanchor: "left", yref: "y", y: v, yanchor: "bottom", text: `阻力 ${f2(v)} ${nm}`, showarrow: false, font: { size: 10, color: dn }, bgcolor: "rgba(255,255,255,.7)" }); });
+  }
+  if (C.r && C.r.cost) { hline("y", C.r.cost, "#0891b2", "dash"); ann.push({ xref: "paper", x: 1, xanchor: "right", yref: "y", y: C.r.cost, yanchor: "bottom", text: `成本 ${num(C.r.cost)}`, showarrow: false, font: { size: 11, color: "#0891b2" } }); }
+  for (const [k] of subs) {
+    const ax = yname[k];
+    if (k === "VOL") { const cc = cut(d.c), oo = cut(d.o); T.push({ x, y: cut(d.v), type: "bar", name: "成交量", marker: { color: cc.map((v, i) => v >= oo[i] ? up : dn) }, opacity: 0.55, yaxis: ax }); if (I) T.push(line(I.volma, "均量20", "#374151", ax, { line: { width: 1 } })); }
+    if (k === "MACD") { const h = cut(I.hist); T.push({ x, y: h, type: "bar", name: "MACD柱", marker: { color: h.map(v => v >= 0 ? up : dn) }, yaxis: ax }); T.push(line(I.macd, "MACD", "#2563eb", ax)); T.push(line(I.sig, "Signal", "#f59e0b", ax)); }
+    if (k === "RSI") { T.push(line(I.rsi, "RSI14", "#7c3aed", ax)); T.push(line(I.mfi, "MFI", "#0891b2", ax, { line: { width: 1 } })); hline(ax, 30, "#9ca3af"); hline(ax, 70, "#9ca3af"); }
+    if (k === "KDJ") { T.push(line(I.K, "K", "#2563eb", ax)); T.push(line(I.D, "D", "#f59e0b", ax)); T.push(line(I.J, "J", "#7c3aed", ax, { line: { width: 1 } })); hline(ax, 20, "#9ca3af"); hline(ax, 80, "#9ca3af"); }
+    if (k === "ADX") { T.push(line(I.adx, "ADX", "#111827", ax)); T.push(line(I.pdi, "+DI", up, ax, { line: { width: 1 } })); T.push(line(I.mdi, "-DI", dn, ax, { line: { width: 1 } })); hline(ax, 25, "#9ca3af"); }
+  }
+  const ax = (domain, title, extra = {}) => ({ domain, title: { text: title, font: { size: 11 } }, gridcolor: "#eef2f7", zeroline: false, fixedrange: !isWide(), ...extra });
+  const lay = {
+    height: wbHeight(subs.length), margin: { l: 55, r: 15, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", hovermode: "x unified", dragmode: isWide() ? "zoom" : "pan",
+    showlegend: isWide(), legend: { orientation: "h", y: 1.0, yanchor: "bottom", x: 0, font: { size: 11 } }, shapes, annotations: ann,
+    xaxis: { type: "date", rangebreaks: RB, rangeslider: { visible: false }, anchor: subs.length ? yname[subs[subs.length - 1][0]] : "y", showgrid: false, showspikes: true, spikemode: "across", spikethickness: 1, spikecolor: "#94a3b8" },
+    yaxis: ax(dom.y, "价格", { side: "left" }),
+  };
+  for (const [k, t] of subs) lay["yaxis" + yname[k].slice(1)] = ax(dom[k], t, ["RSI", "KDJ"].includes(k) ? { range: k === "RSI" ? [0, 100] : undefined } : {});
+  Plotly.react(el, T, lay, { displaylogo: false, responsive: true, scrollZoom: isWide(), modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"] });
+  // 缩放时价格轴自动适配可见区间
+  el.on("plotly_relayout", ev => {
+    const a = ev["xaxis.range[0]"] ?? (ev["xaxis.range"] || [])[0], b = ev["xaxis.range[1]"] ?? (ev["xaxis.range"] || [])[1];
+    if (a == null || b == null) return;
+    const A0 = String(a).slice(0, 10), B0 = String(b).slice(0, 10); let lo = Infinity, hi = -Infinity;
+    for (let i = s; i < n; i++) if (d.t[i] >= A0 && d.t[i] <= B0) { lo = Math.min(lo, d.l[i]); hi = Math.max(hi, d.h[i]); }
+    if (isFinite(lo)) { const pad = (hi - lo) * 0.06; Plotly.relayout(el, { "yaxis.range": [lo - pad, hi + pad] }); }
+  });
+  const shortNote = C.short ? `${esc(WB.t)} 上市时间短，只显示 K 线和成交量。` : "";
+  document.getElementById("wbnote").innerHTML = [shortNote, sigNote, isWide() ? "提示：框选放大后价格轴会自动适配；双击图表恢复。点图例可以隐藏某条线。" : "提示：手机上单指拖动平移，电脑上打开功能更全。"].filter(Boolean).join(" ");
+}
+
+function wbCompare(el) {
+  const keys = [...WB.cmpSet].filter(k => CTX[k]);
+  if (!keys.length) { el.innerHTML = '<p class="muted">勾选至少一只股票。</p>'; document.getElementById("wbnote").innerHTML = ""; return; }
+  // 以数据最长的那只为时间基准
+  const ref = keys.map(k => CTX[k].d).sort((a, b) => b.t.length - a.t.length)[0];
+  const start = ref.t[Math.max(0, ref.t.length - wbBars())];
+  const pal = ["#2563eb", "#dc2626", "#16a34a", "#f59e0b", "#7c3aed", "#0891b2", "#db2777", "#111827"];
+  const T = [], rows = [];
+  keys.forEach((k, j) => {
+    const d = CTX[k].d; let s = d.t.findIndex(t => t >= start); if (s < 0) return;
+    const c0 = d.c[s], x = d.t.slice(s), y = d.c.slice(s).map(v => (v / c0 - 1) * 100);
+    T.push({ x, y, name: k, type: "scatter", mode: "lines", line: { width: CTX[k].mkt ? 1.2 : 2, color: pal[j % pal.length], dash: CTX[k].mkt ? "dot" : "solid" }, hovertemplate: `${k} %{y:+.1f}%<extra></extra>` });
+    const cs = d.c.slice(s); let pk = cs[0], mdd = 0; for (const v of cs) { pk = Math.max(pk, v); mdd = Math.min(mdd, v / pk - 1); }
+    const rets = cs.slice(1).map((v, i) => v / cs[i] - 1), m = rets.reduce((a, b) => a + b, 0) / (rets.length || 1);
+    const vol = Math.sqrt(rets.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, rets.length - 1)) * Math.sqrt(252);
+    rows.push({ k, tot: cs[cs.length - 1] / cs[0] - 1, mdd, vol, from: d.t[s], late: d.t[s] > start, A: CTX[k].A });
+  });
+  Plotly.react(el, T, {
+    height: isWide() ? Math.min(720, Math.max(480, window.innerHeight * 0.7)) : 420, margin: { l: 50, r: 15, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+    hovermode: "x unified", dragmode: isWide() ? "zoom" : "pan", legend: { orientation: "h", y: 1, yanchor: "bottom", x: 0 },
+    xaxis: { type: "date", rangebreaks: RB, showgrid: false }, yaxis: { ticksuffix: "%", gridcolor: "#eef2f7", zerolinecolor: "#94a3b8", fixedrange: !isWide() },
+  }, { displaylogo: false, responsive: true, scrollZoom: isWide(), modeBarButtonsToRemove: ["select2d", "lasso2d"] });
+  rows.sort((a, b) => b.tot - a.tot);
+  document.getElementById("wbnote").innerHTML = `<div class="scroll"><table class="small"><tr><th class="l">股票</th><th>区间涨跌</th><th>区间最大回撤</th><th>年化波动</th><th>收益/回撤</th><th class="l">当前判断</th></tr>${rows.map(r =>
+    `<tr><td>${esc(r.k)}${r.late ? ` <span class="muted">（${r.from} 起）</span>` : ""}</td><td class="${cls(r.tot)}">${P(r.tot)}</td><td class="down">${P(r.mdd)}</td><td>${(r.vol * 100).toFixed(0)}%</td><td>${r.mdd < 0 ? f2(r.tot / -r.mdd) : "-"}</td><td class="l">${r.A ? esc(r.A.label) : "-"}</td></tr>`).join("")}</table></div>
+    各线都以区间第一天为 0% 起点。收益/回撤 越高，说明这段时间涨得越"稳"。虚线是大盘参照。`;
+}
+
+// ================= 问 Claude =================
+// API key 只保存在本浏览器的 localStorage，直接发给 api.anthropic.com，不经过任何其他服务器，也不会写进网页源码或仓库。
+const ASK = { hist: [], busy: false, ctrl: null, spent: 0 };
+const MODELS = [["claude-opus-5-5", "Opus 5.5（最聪明，默认）", 4, 20], ["claude-sonnet-5-5", "Sonnet 5.5（更便宜更快）", 2, 10], ["claude-haiku-5-5", "Haiku 5.5（最便宜）", 0.1, 0.5]];
+const KEY_LS = "anthropic_api_key", MODEL_LS = "ask_model";
+const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { } };
+
+function askInit() {
+  const box = document.getElementById("ask");
+  const T = Object.keys(CTX).filter(k => !CTX[k].mkt);
+  const quick = [...T.map(k => `${k} 现在该怎么办？`), "大盘现在是什么状态？该加仓还是减仓？", "我这几只持仓里最该担心哪只？为什么？", "用 NVDA 举例，教我你是怎么一步步判断的"].filter((q, i, a) => a.indexOf(q) === i);
+  box.innerHTML = `<div class="ptitle">问 Claude（用这份报告里的全部数据回答你的问题）</div>
+    <div class="askbox"><div id="askkey"></div>
+    <div class="row quick">${quick.map(q => `<button data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    <textarea id="askq" placeholder="例如：NVDA 现在该怎么办？跌到多少该止损？GOOGL 和 QQQ 哪个更值得加仓？"></textarea>
+    <div class="row"><button class="pri" id="asksend">提问</button><button id="askstop" disabled>停止</button><button id="askclear">清空对话</button><span class="muted" id="askcost"></span></div>
+    <div id="asklog"></div>
+    <p class="muted">Claude 能看到：大盘分析、每只股票的综合判断和证据、全部指标、支撑阻力、近期信号、回测结果、最近 60 个交易日价格、新闻标题。看不到：新闻正文、财报细节、你没填的持仓数量和成本。回答仅供学习参考，不构成投资建议。</p></div>`;
+  askKeyUi();
+  box.querySelector(".quick").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; document.getElementById("askq").value = b.dataset.q; askSend(); });
+  document.getElementById("asksend").onclick = askSend;
+  document.getElementById("askstop").onclick = () => ASK.ctrl && ASK.ctrl.abort();
+  document.getElementById("askclear").onclick = () => { ASK.hist = []; document.getElementById("asklog").innerHTML = ""; };
+  document.getElementById("askq").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) askSend(); });
+}
+
+function askKeyUi() {
+  const el = document.getElementById("askkey"), key = lsGet(KEY_LS), cur = lsGet(MODEL_LS) || MODELS[0][0];
+  if (!key) {
+    el.innerHTML = `<div class="kv">第一次使用需要你自己的 Claude API key（以 <code>sk-ant-</code> 开头）。它<b>只保存在这台设备的浏览器里</b>，提问时直接发给 Anthropic，不会上传到别处，也不在网页源码和仓库里。</div>
+      <div class="row"><input type="password" id="keyin" placeholder="粘贴 API key：sk-ant-..." autocomplete="off"><button class="pri" id="keysave">保存</button>
+      <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">去申请 key →</a></div>`;
+    document.getElementById("keysave").onclick = () => {
+      const v = document.getElementById("keyin").value.trim();
+      if (!/^sk-ant-/.test(v)) { alertBox("这看起来不是 Claude API key，应该以 sk-ant- 开头。"); return; }
+      lsSet(KEY_LS, v); askKeyUi();
+    };
+  } else {
+    el.innerHTML = `<div class="row"><span class="muted">API key 已存在本浏览器（…${esc(key.slice(-4))}）</span><button id="keyforget">删除 key</button>
+      <span class="muted">模型</span><select id="askmodel">${MODELS.map(m => `<option value="${m[0]}" ${m[0] === cur ? "selected" : ""}>${m[1]}</option>`).join("")}</select></div>`;
+    document.getElementById("keyforget").onclick = () => { lsSet(KEY_LS, ""); askKeyUi(); };
+    document.getElementById("askmodel").onchange = e => lsSet(MODEL_LS, e.target.value);
+  }
+}
+function alertBox(msg) { document.getElementById("askcost").innerHTML = `<span class="down">${esc(msg)}</span>`; }
+
+function ctxText() {
+  const L = [];
+  L.push(`报告生成时间：${REPORT.generated}（北京时间）。行情为日线收盘数据。`);
+  const m = MKT;
+  if (m) {
+    L.push(`\n## 大盘（标普500 为主）\n阶段：${m.regime}；建议姿态：${m.stance}\n综合情绪分：${m.score}/100（${moodLabel(m.score)[0]}）${m.cnn && isFinite(m.cnn.score) ? `；CNN 恐惧贪婪指数 ${Math.round(m.cnn.score)}（${cnnRating(m.cnn.rating)}）` : ""}${m.vixNow ? `；VIX ${f1(m.vixNow)}` : ""}`);
+    L.push(`情绪分项：${m.comps.map(c => `${c.name} ${c.score}`).join("，")}`);
+    L.push(`推理链：\n- ${m.chain.join("\n- ")}\n结论：${m.take}`);
+  }
+  for (const [k, C] of Object.entries(CTX)) {
+    if (C.mkt) continue;
+    const d = C.d, n = d.c.length, i = n - 1, p = d.c[i], ch = h => n > h ? P(p / d.c[i - h] - 1) : "-";
+    L.push(`\n## ${k}${C.r.name ? `（${C.r.name}）` : ""}\n最新收盘 ${f2(p)}（${d.t[i]}）；涨跌 1日 ${ch(1)}，5日 ${ch(5)}，20日 ${ch(20)}，60日 ${ch(60)}，250日 ${ch(250)}`);
+    if (C.r.shares || C.r.cost) L.push(`用户持仓：${C.r.shares || "?"} 股，成本 ${C.r.cost || "?"}`);
+    if (C.short) { L.push(`新上市，仅 ${n} 个交易日，不做技术判断。上市以来每日收盘：${d.t.map((t, j) => `${t.slice(5)} ${f2(d.c[j])}`).join("，")}`); }
+    else {
+      const A = C.A, I = C.I;
+      L.push(`系统判断：${A.label}；综合分 ${A.score.toFixed(0)}（-100~+100）；把握度 ${["", "低", "中", "高"][A.conf]}\n一句话：${A.one}\n操作：${A.action}\n主要矛盾：${A.conflict}\n转多条件：${A.bullTrig || "-"}\n转空条件：${A.bearTrig || "-"}\n把握度理由：${A.confWhy.join("；")}`);
+      L.push(`证据（因子｜权重｜观点 -1~+1｜读数｜理由）：\n${A.F.map(f => `- ${f.name}｜${f.weight}｜${f.view.toFixed(2)}｜${f.reading}｜${f.why}`).join("\n")}`);
+      L.push(`股性：${A.pers.type}。${A.pers.desc}${A.pers.filt}`);
+      L.push(`指标：MA20 ${f2(I.ma20[i])}，MA50 ${f2(I.ma50[i])}，MA200 ${f2(I.ma200[i])}；RSI14 ${f0(I.rsi[i])}，RSI2 ${f0(I.rsi2[i])}；MACD ${f2(I.macd[i])} / Signal ${f2(I.sig[i])}；ADX ${f0(I.adx[i])}，+DI ${f0(I.pdi[i])}，-DI ${f0(I.mdi[i])}；KDJ ${f0(I.K[i])}/${f0(I.D[i])}/${f0(I.J[i])}；CCI ${f0(I.cci[i])}；MFI ${f0(I.mfi[i])}；OBV ${I.obv[i] > I.obvma[i] ? "在" : "低于"}20日均线${I.obv[i] > I.obvma[i] ? "上方" : ""}；布林%B ${f2(I.pctB[i])}；ATR ${f2(I.atr[i])}（${(I.atr[i] / p * 100).toFixed(1)}%）；Supertrend ${f2(I.st[i])}（${I.stUp[i] ? "多头" : "空头"}）；52周高 ${f2(I.hi252[i])} / 低 ${f2(I.lo252[i])}`);
+      const lv = levels(d, I);
+      L.push(`支撑：${lv.sup.slice(0, 4).map(x => `${f2(x[1])}(${x[0]})`).join("，") || "-"}；阻力：${lv.res.slice(0, 4).map(x => `${f2(x[1])}(${x[0]})`).join("，") || "-"}`);
+      const rec = C.ES.rows.filter(s => s.lastIdx != null && i - s.lastIdx <= 20);
+      L.push(`近 20 日出现的信号（含该股历史统计：次数、20日平均收益、20日超额）：${rec.map(s => `${s.name} ${i - s.lastIdx}天前（${s.n}次，${P(s.avg20)}，超额 ${P(s.edge20)}）`).join("；") || "无"}`);
+      L.push(`该股历史统计最显著的信号（20日超额为正说明信号后股价跑赢平时，为负说明跑输；方向与信号相反即该信号对此股无效）：${[...C.ES.rows].filter(s => s.n >= 8 && s.edge20 != null).sort((a, b) => Math.abs(b.edge20) - Math.abs(a.edge20)).slice(0, 5).map(s => `${s.name}（${s.tone === "bull" ? "看多" : "看空"}，${s.n}次，20日超额 ${P(s.edge20)}）`).join("；")}（基准：任意一天买入 20 日平均 ${P(C.ES.base.avg20)}，回测 ${C.ES.years.toFixed(1)} 年）`);
+      L.push(`策略回测（总收益/年化/最大回撤/夏普/当前）：${C.ST.map(s => `${s.name} ${P(s.total)}/${P(s.cagr)}/${P(s.mdd)}/${f2(s.sharpe)}/${s.curPos ? "持有" : "空仓"}`).join("；")}`);
+      L.push(`最近 60 个交易日收盘：${d.t.slice(-60).map((t, j) => `${t.slice(5)} ${f2(d.c[n - 60 + j])}`).join("，")}`);
+    }
+    if (C.newsNote) L.push(C.newsNote);
+    const nw = C.news.slice(0, 10);
+    L.push(`近期新闻标题：${nw.length ? "\n" + nw.map(x => `- ${x.title}（${x.source || ""}${x.date ? "，" + fmtDate(x.date) : ""}）`).join("\n") : "无"}`);
+  }
+  return L.join("\n");
+}
+
+const SYS = `你是用户的私人美股技术分析助理。用户持有下面报告里的股票，正在学习如何判断走势，所以他最需要的是"清楚的结论 + 看得懂的推理"。
+
+回答规则：
+1. 第一行直接给结论（一句话，例如"建议：先减三分之一，跌破 xxx 全部离场"），不要铺垫。
+2. 然后讲为什么：引用报告里的具体数字（价格、均线、RSI、回测胜率等），说明哪些证据最重要、哪些互相矛盾，你怎么权衡。
+3. 给可执行的计划：关键价位（加仓/减仓/止损/观察），以及什么情况说明判断错了。用户没给仓位和成本时，按"已持有"和"想买入"两种情况分别说。
+4. 不要机械复述系统判断。你可以不同意它，但要说出理由。
+5. 报告数据有生成时间，你的常识也可能过时。数据里没有的信息（财报细节、新闻正文、估值）明确说"报告里没有"，不要编造。
+6. 中文回答，口语化，短段落和列表，不要用表格。总长度控制在 400 字左右，除非用户要求详细。
+7. 最后一行用一句话提醒：仅供参考，不构成投资建议。
+
+以下是报告数据：
+`;
+
+const md = s => esc(s).replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^\s*[-*]\s+/gm, "• ");
+
+async function askSend() {
+  if (ASK.busy) return;
+  const key = lsGet(KEY_LS), qEl = document.getElementById("askq"), q = qEl.value.trim();
+  if (!key) { alertBox("请先在上面粘贴并保存你的 API key。"); return; }
+  if (!q) return;
+  const model = lsGet(MODEL_LS) || MODELS[0][0], M = MODELS.find(x => x[0] === model) || MODELS[0];
+  const log = document.getElementById("asklog");
+  log.insertAdjacentHTML("afterbegin", `<div class="qa"><div class="q">问：${esc(q)}</div><div class="a"></div><div class="st">连接中…</div></div>`);
+  const aEl = log.firstElementChild.querySelector(".a"), stEl = log.firstElementChild.querySelector(".st");
+  qEl.value = ""; ASK.busy = true; ASK.ctrl = new AbortController();
+  document.getElementById("asksend").disabled = true; document.getElementById("askstop").disabled = false;
+  const msgs = [...ASK.hist, { role: "user", content: q }];
+  let text = "", stop = null, usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  const body = (opt) => JSON.stringify({
+    model, max_tokens: 8000, stream: true,
+    ...(opt.thinking ? { thinking: { type: "adaptive" } } : {}),
+    ...(opt.fb ? { fallbacks: "default" } : {}),
+    system: [{ type: "text", text: SYS + ctxText(), cache_control: { type: "ephemeral" } }],
+    messages: msgs,
+  });
+  const call = (opt) => fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", signal: ASK.ctrl.signal,
+    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true", ...(opt.fb ? { "anthropic-beta": "server-side-fallback-2026-07-01" } : {}) },
+    body: body(opt),
+  });
+  try {
+    // 优先：自适应思考 + 服务端自动兜底（被拒时换模型重答）。如果这个模型不支持其中某项，自动去掉重试。
+    let opt = { thinking: true, fb: true }, res = await call(opt);
+    for (let k = 0; k < 2 && res.status === 400; k++) {
+      const err = await res.text();
+      if (opt.fb && /fallback|beta/i.test(err)) opt = { ...opt, fb: false };
+      else if (opt.thinking && /thinking/i.test(err)) opt = { ...opt, thinking: false };
+      else throw new Error(apiErr(400, err));
+      res = await call(opt);
+    }
+    if (!res.ok) throw new Error(apiErr(res.status, await res.text()));
+    stEl.textContent = "思考中…";
+    const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let cut; while ((cut = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, cut); buf = buf.slice(cut + 2);
+        const dl = chunk.split("\n").filter(l => l.startsWith("data:")).map(l => l.slice(5).trim()).join("");
+        if (!dl) continue; let ev; try { ev = JSON.parse(dl); } catch (e) { continue; }
+        if (ev.type === "message_start" && ev.message && ev.message.usage) for (const u in usage) usage[u] += ev.message.usage[u] || 0;
+        else if (ev.type === "content_block_start" && ev.content_block) stEl.textContent = ev.content_block.type === "thinking" ? "思考中…" : "回答中…";
+        else if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") { text += ev.delta.text; aEl.innerHTML = md(text); }
+        else if (ev.type === "message_delta") { if (ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason; if (ev.usage) usage.output_tokens = Math.max(usage.output_tokens, ev.usage.output_tokens || 0); }
+        else if (ev.type === "error") throw new Error(apiErr(0, JSON.stringify(ev)));
+      }
+    }
+    const cost = (usage.input_tokens * M[2] + usage.cache_creation_input_tokens * M[2] * 1.25 + usage.cache_read_input_tokens * M[2] * 0.1 + usage.output_tokens * M[3]) / 1e6;
+    ASK.spent += cost;
+    const tail = stop === "refusal" ? "Claude 拒绝回答这个问题，换个问法试试。" : stop === "max_tokens" ? "回答太长被截断了，可以让它\"简短点\"再问。" : "";
+    if (stop === "refusal" && !text) aEl.innerHTML = `<span class="down">${tail}</span>`;
+    stEl.textContent = `${M[1].split("（")[0]} · 本次约 $${cost.toFixed(3)}（输入 ${usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens}、输出 ${usage.output_tokens} tokens）${tail ? " · " + tail : ""}`;
+    document.getElementById("askcost").textContent = `本页累计约 $${ASK.spent.toFixed(3)}`;
+    if (text && stop !== "refusal") ASK.hist = [...msgs, { role: "assistant", content: text }].slice(-12);
+  } catch (e) {
+    if (e.name === "AbortError") stEl.textContent = "已停止。";
+    else { stEl.innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+    if (text) ASK.hist = [...msgs, { role: "assistant", content: text }].slice(-12);
+  } finally {
+    ASK.busy = false; ASK.ctrl = null;
+    document.getElementById("asksend").disabled = false; document.getElementById("askstop").disabled = true;
+  }
+}
+
+function apiErr(status, raw) {
+  let msg = raw; try { const j = JSON.parse(raw); msg = (j.error && j.error.message) || raw; } catch (e) { }
+  if (status === 401) return "API key 无效或已被删除（401）。点\"删除 key\"后重新粘贴。";
+  if (status === 403) return "这个 key 没有权限（403）：" + msg;
+  if (status === 429) return "请求太频繁或额度用完（429），稍等再试，或去 Console 检查余额。";
+  if (status === 529 || status === 503) return "Claude 服务繁忙，稍后再试。";
+  if (/credit balance/i.test(msg)) return "账户余额不足：去 platform.claude.com 的 Billing 页面充值。";
+  return `出错了（${status || "流"}）：${String(msg).slice(0, 300)}`;
+}
+
 function render() {
   if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
   const days = REPORT.days || 180;
@@ -757,14 +1100,15 @@ function render() {
   const bench = REPORT.benchmark && REPORT.benchmark.t ? { ticker: REPORT.benchmark.ticker, ...clean(REPORT.benchmark) } : null;
   const tiles = document.getElementById("tiles"), stocks = document.getElementById("stocks");
   let mkt = null; try { mkt = marketAnalysis(REPORT.market); } catch (e) { console.error(e); }
+  MKT = mkt;
   document.getElementById("market").innerHTML = marketPanel(mkt);
-  document.getElementById("chips").innerHTML = `<a href="#market">大盘</a>` + REPORT.tickers.map(r => `<a href="#${esc(r.ticker)}">${esc(r.ticker)}</a>`).join("");
+  document.getElementById("chips").innerHTML = `<a href="#market">大盘</a><a href="#wb">图表</a><a href="#ask">问 Claude</a>` + REPORT.tickers.map(r => `<a href="#${esc(r.ticker)}">${esc(r.ticker)}</a>`).join("");
   let tv = 0, tc = 0;
 
   for (const r of REPORT.tickers) {
     const T = esc(r.ticker);
     const d = r.t ? clean(r) : null;
-    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); continue; }
+    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); CTX[r.ticker] = { d, I: null, short: true, r, news: filterNews(r) }; continue; }
     if (r.error || !d || d.c.length < 80) {
       tiles.insertAdjacentHTML("beforeend", `<div class="tile"><span class="tk">${T}</span> <span class="down">行情获取失败</span><div class="muted">${esc(r.error || "数据不足")}</div></div>`);
       continue;
@@ -780,6 +1124,7 @@ function render() {
       A.one = A.one.replace(/把握[低中高]/, "把握" + ["", "低", "中", "高"][A.conf]);
       A.newsNote = NS.risk.length ? `⚠ 新闻风险：${NS.risk.map(x => `${x.lab}（${x.n} 条，例：“${x.ex}”）`).join("；")}。这类事件会让技术信号失效，建议先看清楚再操作。` : "";
       A.newsGood = NS.good.length ? `新闻利好：${NS.good.map(x => `${x.lab}（${x.n} 条）`).join("、")}。` : "";
+      CTX[r.ticker] = { d, I, ES, ST, A, r, news: filterNews(r), newsNote: A.newsNote };
       const IN = interpret(d, I, ES, ST, B);
       const chg = (p / d.c[i - 1] - 1) * 100;
       if (r.shares && r.cost) { tv += p * r.shares; tc += r.cost * r.shares; }
@@ -812,6 +1157,9 @@ function render() {
       tiles.insertAdjacentHTML("beforeend", `<div class="tile"><span class="tk">${T}</span> <span class="down">分析出错：${esc(e.message)}</span></div>`);
     }
   }
+  try { const S = REPORT.market && REPORT.market.SPY; if (S && S.t && !CTX.SPY) { const d = clean(S); CTX.SPY = { d, I: indicators(d), mkt: true, r: { ticker: "SPY" }, news: [] }; } } catch (e) { console.error(e); }
+  try { wbInit(); } catch (e) { console.error(e); }
+  try { askInit(); } catch (e) { console.error(e); document.getElementById("ask").style.display = "none"; }
   if (tc) document.getElementById("total").innerHTML = `<div class="panel">持仓总市值 <b>${num(tv, 0)}</b> · 总成本 ${num(tc, 0)} · 浮动盈亏 <b>${tv - tc >= 0 ? "+" : ""}${num(tv - tc, 0)}</b> (${pct((tv / tc - 1) * 100)})</div>`;
 }
 try { render(); } catch (e) { document.getElementById("meta").textContent = "报告渲染出错：" + e.message; console.error(e); }
