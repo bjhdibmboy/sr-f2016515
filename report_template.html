@@ -840,6 +840,13 @@ function chanCore(d, I, a, b) {
     S.push({ dir, sIdx: bis[s].sIdx, start: bis[s].start, eIdx: bis[endK].eIdx, end: bis[endK].end });
     s = endK + 1;
   }
+  // 最后一个完成的线段之后不足 3 笔：也显示为未完成的走势
+  const LS = S[S.length - 1];
+  if (bis.length && LS && !LS.open && LS.eIdx < bis[bis.length - 1].eIdx) {
+    const s0 = bis.findIndex(b => b.sIdx === LS.eIdx);
+    if (s0 >= 0) { const dir = bis[s0].dir; let ex = s0; for (let k = s0; k < bis.length; k += 2) if (dir === "up" ? bis[k].end > bis[ex].end : bis[k].end < bis[ex].end) ex = k;
+      S.push({ dir, sIdx: bis[s0].sIdx, start: bis[s0].start, eIdx: bis[ex].eIdx, end: bis[ex].end, open: true, weak: ex - s0 < 2 }); }
+  }
   return { M, E, bis, Z, S, hist: I.hist };
 }
 
