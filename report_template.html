@@ -771,7 +771,7 @@ function filterNews(r) {
   const tk = String(r.ticker || "").toUpperCase();
   const stop = new Set(["INC", "INC.", "CORP", "CORPORATION", "CO", "LTD", "PLC", "THE", "CLASS", "COMPANY", "HOLDINGS", "GROUP", "TRUST", "SERIES", "PBC", "A", "1", "ETF"]);
   const words = String(r.name || "").replace(/[,.()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w.toUpperCase()));
-  const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"] };
+  const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"], "GC=F": ["gold", "bullion"] };
   const keys = [tk, ...words.slice(0, 1), ...(alias[tk] || [])].map(w => w.toLowerCase());
   return (r.news || []).filter(nw => {
     const t = String(nw.title || "");
@@ -1048,7 +1048,7 @@ function newsRelevant(r) {
   const tk = String(r.ticker || "").toUpperCase();
   const stop = new Set(["INC", "INC.", "CORP", "CORPORATION", "CO", "LTD", "PLC", "THE", "CLASS", "COMPANY", "HOLDINGS", "GROUP", "TRUST", "SERIES", "PBC", "A", "1", "ETF"]);
   const words = String(r.name || "").replace(/[,.()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w.toUpperCase()));
-  const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"] };
+  const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"], "GC=F": ["gold", "bullion"] };
   const keys = [tk, ...words.slice(0, 1), ...(alias[tk] || [])].map(w => w.toLowerCase()).filter(Boolean).map(k => new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`));
   const f = nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; const tl = t.toLowerCase(); return keys.some(re => re.test(tl)); };
   f.keys = keys; return f;
@@ -1701,7 +1701,7 @@ function overviewTable() {
     const cs = (C.chanSig || []).slice(-1)[0];
     const ch = cs ? `<span class="pill ${cs.buy ? "bull" : "bear"}">${["", "一", "二", "三"][cs.t]}${cs.buy ? "买" : "卖"}</span><div class="muted" style="font-size:12px">${n - 1 - cs.i === 0 ? "今天" : (n - 1 - cs.i) + " 天前"}</div>` : '<span class="muted">-</span>';
     const pos = Math.max(0, Math.min(100, (A.score + 100) / 2));
-    return `<tr onclick="location.hash='#st/${esc(k)}'"><td class="l tkc"><b>${esc(k)}</b><span>${esc(C.r.name || "")}</span></td>
+    return `<tr onclick="location.hash='#st/${esc(k)}'"><td class="l tkc"><b>${esc(k)}</b><span>${esc(k === "GC=F" ? "国际金价（COMEX 黄金期货）" : C.r.name || "")}</span></td>
       <td><b>${num(p)}</b><div class="${chg >= 0 ? "up" : "down"}" style="font-size:12px">${pct(chg)}</div></td>
       <td class="l vc"><span class="badge ${toneOf(A.dir)}">${esc(A.label)}</span> <span class="conf"><span class="dots">${dots(A.conf)}</span></span><div class="one">${esc(A.one)}</div></td>
       <td>${C.A ? `<b>${A.score >= 0 ? "+" : ""}${A.score.toFixed(0)}</b><div class="meter"><i style="left:${pos}%"></i></div>` : "-"}</td>
@@ -1770,7 +1770,7 @@ function render() {
       const I = indicators(d), i = I.n - 1, p = d.c[i];
       const CH = chanDefs(d, I), ES = eventStudy(d, I, [...signalDefs(d, I), ...CH.defs]), ST = strategies(d, I);
       let CR = null; try { CR = chanRead(d, I, ES, CH.sig); } catch (e) { console.error(e); }
-      const B = bench && bench.ticker !== r.ticker ? bench : null;
+      const B = bench && bench.ticker !== r.ticker && !/=F$/.test(r.ticker) ? bench : null;
       const A = analyze(d, I, ES, ST, B, mkt);
       const NS = newsScan(filterNews(r));
       if (NS.risk.length) { A.conf = Math.max(1, A.conf - 1); A.confWhy.push(`新闻里出现${NS.risk.map(x => x.lab).join("、")}，技术面无法反映这类风险`); A.label += " ⚠"; }
