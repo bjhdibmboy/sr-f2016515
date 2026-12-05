@@ -7,7 +7,7 @@
 <title>持仓 Dashboard</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <style>
-:root{--bg:#f1f5f9;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--up:#16a34a;--dn:#dc2626;--warn:#d97706;--acc:#4f46e5}
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e7eaf1;--up:#059669;--dn:#e11d48;--warn:#d97706;--acc:#4f46e5;--sh:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06)}
 *{box-sizing:border-box}
 #market,#wb,#ask{scroll-margin-top:96px}
 body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:var(--bg);color:var(--ink);line-height:1.55;-webkit-text-size-adjust:100%}
@@ -77,23 +77,69 @@ ol.chain{padding-left:20px;margin:6px 0}ol.chain li{margin:4px 0;font-size:14px}
 .qa .a h4{margin:8px 0 2px}.qa .st{font-size:12px;color:var(--mut);margin-top:4px}
 .quick button{font-size:12px!important;padding:3px 9px!important;border-radius:999px!important}
 @media (min-width:1100px){.wrap{max-width:1500px}}
+
+/* ---- 改版：顶部分页、卡片、总览表 ---- */
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.hd{position:sticky;top:0;z-index:30;background:rgba(15,23,42,.94);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.06)}
+.hd-in{max-width:1500px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;justify-content:space-between}
+.hd h1{font-size:18px;margin:0;letter-spacing:.01em}.hd .meta{font-size:12px;color:#94a3b8}
+.tabs{display:flex;gap:4px;background:rgba(255,255,255,.08);padding:4px;border-radius:12px;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.tabs a{color:#cbd5e1;padding:6px 14px;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap}
+.tabs a.on{background:#fff;color:#0f172a}
+.wrap{max-width:1500px;padding:16px 20px}
+.panel,.stock,.tile{border-color:var(--line);box-shadow:var(--sh);border-radius:16px}
+.panel.soft{box-shadow:none;background:#fbfbfe;margin:0 0 12px}
+.stock{padding:18px 20px}
+.stock h2{font-size:24px;letter-spacing:-.01em}
+.ovgrid{display:grid;gap:14px;align-items:start}
+.ovgrid .panel{margin:0}
+.hc .big{font-size:28px}.hc .row3{display:flex;gap:8px;margin:8px 0}.hc .row3 div{flex:1;border-radius:12px;padding:8px 10px;text-align:center;font-size:12px}
+.hc .row3 b{display:block;font-size:22px}
+.c-bull{background:#ecfdf5;color:#065f46}.c-bear{background:#fff1f2;color:#9f1239}.c-neu{background:#fffbeb;color:#92400e}
+.tblwrap{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);overflow-x:auto;margin:8px 0}
+.ovt{margin:0;font-size:14px}.ovt th{background:#f8fafc;color:var(--mut);font-weight:600;font-size:12px;letter-spacing:.02em;padding:10px 12px;white-space:nowrap}
+.ovt td{padding:12px;vertical-align:middle;border-bottom:1px solid var(--line)}.ovt tr:last-child td{border-bottom:0}
+.ovt tbody tr{cursor:pointer;transition:background .12s}.ovt tbody tr:hover td{background:#f7f8ff}
+.ovt .tkc b{font-size:16px}.ovt .tkc span{display:block;font-size:12px;color:var(--mut);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovt .vc{min-width:260px}.ovt .vc .one{font-size:12px;color:var(--mut);margin-top:4px;line-height:1.45}
+.ovt .badge{font-size:13px;margin:0;padding:2px 8px}
+.ovt .meter{width:90px;margin:4px 0}.ovt .spark{width:120px;height:32px;margin:0}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.pill.bull{background:#dcfce7;color:#166534}.pill.bear{background:#fee2e2;color:#991b1b}.pill.neutral{background:#eef2f7;color:#334155}
+.stnav{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;padding:2px;-webkit-overflow-scrolling:touch}
+.stnav a{flex:none;display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:700;font-size:14px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.stnav a small{font-weight:600;color:var(--mut)}
+.stnav a.on{border-color:var(--acc);box-shadow:0 0 0 3px rgba(79,70,229,.15)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}.dot.bull{background:var(--up)}.dot.bear{background:var(--dn)}.dot.neutral{background:var(--warn)}
+.sgrid{display:grid;gap:16px;align-items:start}
+.pbar{position:relative;height:10px;border-radius:5px;background:#fecdd3;overflow:hidden;margin:8px 0 2px}.pb-b{position:absolute;left:0;top:0;bottom:0;background:#34d399}.pb-base{position:absolute;top:-2px;bottom:-2px;width:2px;background:#0f172a}
+section[hidden]{display:none!important}
+.sec{font-size:15px;color:var(--mut);font-weight:700;margin:20px 2px 6px;letter-spacing:.02em}
+@media (min-width:1000px){.ovgrid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+@media (min-width:1100px){.sgrid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+@media (min-width:901px){#tiles{display:none}}
+@media (max-width:900px){#tbl{display:none}.wrap{padding:10px}.hd-in{padding:8px 10px}.stock{padding:14px}}
 @media (max-width:700px){.wrap{padding:8px}.panel,.stock{padding:12px}.tiles{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}th,td{padding:6px 5px}}
 </style>
 </head>
 <body>
-<div class="top"><h1>持仓 Dashboard</h1><div class="meta" id="meta"></div><div class="chips" id="chips"></div></div>
-<div class="wrap">
+<header class="hd"><div class="hd-in"><div><h1>持仓 Dashboard</h1><div class="meta" id="meta"></div></div>
+<nav class="tabs" id="tabs"><a href="#ov" data-tab="ov">总览</a><a href="#st" data-tab="st">个股</a><a href="#wb" data-tab="wb">图表</a><a href="#ask" data-tab="ask">问 Claude</a><a href="#fw" data-tab="fw">方法</a></nav></div></header>
+<main class="wrap">
+<section data-sec="ov">
 <div id="demo"></div>
-<div id="market"></div>
-<div class="sec">持仓总览</div>
+<div class="ovgrid"><div id="market"></div><div id="health"></div></div>
+<div class="sec">持仓一览（点一行看详情）</div>
+<div id="tbl"></div>
 <div class="tiles" id="tiles"></div>
 <div id="total"></div>
-<div class="panel" id="wb"><div class="ptitle">图表工作台（电脑上用更舒服：拖动框选放大，双击还原，滚轮缩放）</div><div id="wbctl"></div><div id="wbchart"></div><div class="muted" id="wbnote"></div></div>
-<div class="panel" id="ask"></div>
-<div id="stocks"></div>
-<details class="panel"><summary>我的判断框架（怎么得出结论的）</summary><div id="framework"></div></details>
-<p class="muted">说明：所有结论由固定规则根据行情数据计算得出，回测基于各股票自身历史日线（不含手续费、滑点和股息），历史规律不保证未来重复。仅供个人学习参考，不构成投资建议。</p>
-</div>
+</section>
+<section data-sec="st" hidden><div class="stnav" id="stnav"></div><div id="stocks"></div></section>
+<section data-sec="wb" hidden><div class="panel" id="wb"><div class="ptitle">图表工作台（电脑上用更舒服：拖动框选放大，双击还原，滚轮缩放）</div><div id="wbctl"></div><div id="wbchart"></div><div class="muted" id="wbnote"></div></div></section>
+<section data-sec="ask" hidden><div class="panel" id="ask"></div></section>
+<section data-sec="fw" hidden><div class="panel"><div class="ptitle">我的判断框架（怎么得出结论的）</div><div id="framework"></div></div>
+<p class="muted">说明：所有结论由固定规则根据行情数据计算得出，回测基于各股票自身历史日线（不含手续费、滑点和股息），历史规律不保证未来重复。仅供个人学习参考，不构成投资建议。</p></section>
+</main>
 <script>
 const REPORT = /*__DATA__*/null;
 
@@ -606,7 +652,7 @@ const toneOf = dir => dir === "bull" ? "bull" : dir === "bear" ? "bear" : "neutr
 
 function tileHtml(T, p, chg, A, c) {
   const pos = Math.max(0, Math.min(100, (A.score + 100) / 2));
-  return `<a class="tile ${toneOf(A.dir)}" href="#${T}"><div class="trow"><span class="tk">${T}</span><span class="px">${num(p)} ${pct(chg)}</span></div>
+  return `<a class="tile ${toneOf(A.dir)}" href="#st/${T}"><div class="trow"><span class="tk">${T}</span><span class="px">${num(p)} ${pct(chg)}</span></div>
     <div><span class="badge ${toneOf(A.dir)}">${esc(A.label)}</span><span class="conf">把握 <span class="dots">${dots(A.conf)}</span></span></div>
     <div class="meter"><i style="left:${pos}%"></i></div>
     <div class="one">${esc(A.one)}</div>${A.newsNote ? `<div class="one down">⚠ 新闻风险：${esc((A.newsRisk || []).join("、"))}</div>` : ""}${sparkSvg(c, A.dir === "bull" ? "#16a34a" : A.dir === "bear" ? "#dc2626" : "#d97706")}</a>`;
@@ -755,10 +801,10 @@ function renderShort(r, d, T, tiles, stocks) {
     one: `上市仅 ${n} 个交易日，较首日收盘 ${P(p / first - 1)}。数据太短，技术指标不可靠，不做技术判断。` };
   tiles.insertAdjacentHTML("beforeend", tileHtml(T, p, chg, A, d.c));
   stocks.insertAdjacentHTML("beforeend", `<div class="stock" id="${T}"><h2>${T} <span class="muted">${num(p)} ${pct(chg)} · ${d.t[i]}</span></h2>
-    <div class="verdict neutral"><div class="vl">新股，看基本面</div>
+    <div class="sgrid"><div class="scol"><div class="verdict neutral"><div class="vl">新股，看基本面</div>
     <div class="kv"><b>状态：</b>上市 ${n} 个交易日，区间 ${f2(lo)}–${f2(hi)}，较首日收盘 ${P(p / first - 1)}。</div>
     <div class="kv"><b>为什么不判断：</b>均线、RSI、MACD 至少要几十个交易日才有意义，回测也没有样本。新股早期主要由基本面、市场情绪和筹码解禁驱动。</div>
-    <div class="kv"><b>风险参考：</b>上市以来低点 ${f2(lo)}。跌破说明上市后的买盘全部被套，抛压会加大。</div></div>
+    <div class="kv"><b>风险参考：</b>上市以来低点 ${f2(lo)}。跌破说明上市后的买盘全部被套，抛压会加大。</div></div></div><div class="side"></div></div>
     <div class="chart"></div><details open><summary>近期新闻（${filterNews(r).length}）</summary>${newsList(r)}</details></div>`);
   const el = stocks.lastElementChild.querySelector(".chart");
   if (window.Plotly) Plotly.newPlot(el, [{ x: d.t, open: d.o, high: d.h, low: d.l, close: d.c, type: "candlestick", increasing: { line: { color: "#16a34a" } }, decreasing: { line: { color: "#dc2626" } } }],
@@ -1084,8 +1130,9 @@ function addSent(card, tile, r, d, T) {
   let SE = null, SR = null;
   try { SE = newsSentiment(r, d); if (SE) SR = sentRead(SE); } catch (e) { console.error(e); }
   if (!SE) return null;
-  const anchor = card.querySelector(".chart");
-  anchor.insertAdjacentHTML("beforebegin", `<div class="panel" style="margin:10px 0">${sentHtml(SE, SR, T)}</div>`);
+  const side = card.querySelector(".side");
+  if (side) side.insertAdjacentHTML("beforeend", `<div class="panel soft">${sentHtml(SE, SR, T)}</div>`);
+  else card.querySelector(".chart").insertAdjacentHTML("beforebegin", `<div class="panel soft">${sentHtml(SE, SR, T)}</div>`);
   if (tile) tile.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:4px">新闻情绪 <b class="${SR.tone === "bull" ? "up" : SR.tone === "bear" ? "down" : ""}">${SR.sc > 0 ? "+" : ""}${SR.sc}</b> ${SR.lab}</div>`);
   try { sentChart(card.querySelector(".sentchart"), SE, d); } catch (e) { console.error(e); }
   return { SE, SR };
@@ -1333,6 +1380,7 @@ function ctxText() {
       L.push(`最近 60 个交易日收盘：${d.t.slice(-60).map((t, j) => `${t.slice(5)} ${f2(d.c[n - 60 + j])}`).join("，")}`);
     }
     if (C.chan) L.push(`缠论（程序化简化版，不计入综合评分）：\n${C.chan.text}`);
+    if (C.soc) L.push(`散户情绪（StockTwits 用户自标）：${C.soc.R.text}`);
     if (C.sent) L.push(`新闻情绪（金融词典打标题，近 7 天）：${C.sent.SR.text}`);
     if (C.newsNote) L.push(C.newsNote);
     const nw = C.news.slice(0, 10);
@@ -1575,6 +1623,123 @@ function mgWatch(sha) {
   }, 15000);
 }
 
+// ================= 散户情绪（StockTwits：发帖人自己标注看多/看空） =================
+function socialAnalyze(r) {
+  const m = (r.stocktwits || []).filter(x => x.d).map(x => ({ ...x, t: Date.parse(x.d) })).sort((a, b) => a.t - b.t);
+  if (m.length < 20) return null;
+  const tagged = m.filter(x => x.s === "Bullish" || x.s === "Bearish");
+  if (tagged.length < 10) return null;
+  const bull = tagged.filter(x => x.s === "Bullish").length, bear = tagged.length - bull;
+  const pct = bull / tagged.length, hrs = Math.max(0.5, (m[m.length - 1].t - m[0].t) / 36e5), perDay = m.length / hrs * 24;
+  const half = Math.floor(tagged.length / 2), early = tagged.slice(0, half), late = tagged.slice(half);
+  const bp = a => a.length ? a.filter(x => x.s === "Bullish").length / a.length : null;
+  const hist = (r.socialHist || []).filter(h => h.bull + h.bear >= 10).map(h => ({ d: h.d, pct: h.bull / (h.bull + h.bear), perDay: h.n / Math.max(0.5, h.hrs) * 24 }));
+  const past = hist.slice(0, -1);
+  const base = past.length >= 5 ? past.reduce((a, b) => a + b.pct, 0) / past.length : 0.65; // StockTwits 整体偏乐观，没有历史时用 65% 作基准
+  const baseRate = past.length >= 5 ? past.reduce((a, b) => a + b.perDay, 0) / past.length : null;
+  return { m, tagged, bull, bear, pct, hrs, perDay, early: bp(early), late: bp(late), hist, base, baseOwn: past.length >= 5, baseRate };
+}
+
+function socialRead(S, newsSc, px7) {
+  const d = S.pct - S.base, P0 = x => (x * 100).toFixed(0) + "%";
+  const lab = d >= 0.12 ? "比平时亢奋" : d >= 0.05 ? "略偏乐观" : d > -0.05 ? "正常" : d > -0.12 ? "略偏悲观" : "比平时悲观";
+  const tone = d >= 0.05 ? "bull" : d <= -0.05 ? "bear" : "neutral";
+  const L = [];
+  L.push(`最近 ${S.m.length} 条帖子（覆盖约 ${S.hrs < 48 ? S.hrs.toFixed(0) + " 小时" : (S.hrs / 24).toFixed(1) + " 天"}），有 ${S.tagged.length} 条标了态度：看多 ${S.bull}、看空 ${S.bear}，<b>看多占 ${P0(S.pct)}</b>。` +
+    (S.baseOwn ? `过去平均 ${P0(S.base)}，现在${lab}。` : `StockTwits 上大家普遍偏乐观，一般看多占 6–7 成才算正常，所以现在属于「${lab}」。（历史数据从今天开始每天记录，攒够一周后改成和它自己的历史比。）`));
+  if (S.early != null && S.late != null && Math.abs(S.late - S.early) >= 0.12) L.push(`这段时间里情绪在${S.late > S.early ? "升温" : "降温"}：前一半帖子看多 ${P0(S.early)}，后一半 ${P0(S.late)}。`);
+  if (S.baseRate && S.perDay > S.baseRate * 1.8) L.push(`讨论热度是平时的 ${(S.perDay / S.baseRate).toFixed(1)} 倍，散户关注度激增，波动往往放大。`);
+  if (d >= 0.12) L.push("怎么用：散户情绪是<b>反向参考</b>。研究发现，散户一边倒看多时，后面一段时间的收益往往偏低；这时候追高要小心。");
+  else if (d <= -0.12) L.push("怎么用：散户情绪是<b>反向参考</b>。散户普遍看空、而公司基本面没变坏时，往往离短期低点不远。");
+  else L.push("怎么用：散户情绪是<b>反向参考</b>，只有在极端（明显比平时亢奋或悲观）时才有参考意义，现在不算极端。");
+  if (newsSc != null && newsSc <= -15 && d >= 0.05) L.push("<b>新闻偏空但散户仍乐观</b>：散户在逢低买入，如果坏消息继续发酵，这些筹码可能变成抛压。");
+  if (newsSc != null && newsSc >= 15 && d <= -0.05) L.push("<b>新闻偏多但散户悲观</b>：散户不信这波利好，如果股价继续涨，空头回补可能助推。");
+  return { lab, tone, pctTxt: P0(S.pct), html: L.map(x => `<p>${x}</p>`).join(""), text: L.join(" ").replace(/<[^>]+>/g, "") };
+}
+
+function socialHtml(S, R) {
+  const ago = t => { const h = (Date.now() - t) / 36e5; return h < 1 ? Math.max(1, Math.round(h * 60)) + " 分钟前" : h < 48 ? Math.round(h) + " 小时前" : Math.round(h / 24) + " 天前"; };
+  const recent = [...S.tagged].reverse().slice(0, 6);
+  return `<div class="ptitle">散户情绪 · StockTwits <span class="tag ${R.tone}">看多 ${R.pctTxt} · ${R.lab}</span></div>
+    <div class="pbar"><span class="pb-b" style="width:${(S.pct * 100).toFixed(0)}%"></span><span class="pb-base" style="left:${(S.base * 100).toFixed(0)}%" title="基准"></span></div>
+    <div class="gscale"><span>看空</span><span>基准 ${(S.base * 100).toFixed(0)}%</span><span>看多</span></div>
+    <div class="interp">${R.html}</div>${S.hist.length >= 2 ? '<div class="socchart"></div>' : ""}
+    <details><summary>最近标了态度的帖子</summary><ul class="news">${recent.map(x => `<li><span class="tag ${x.s === "Bullish" ? "bull" : "bear"}">${x.s === "Bullish" ? "看多" : "看空"}</span>${esc(x.b)} <span class="muted">· ${ago(x.t)}</span></li>`).join("")}</ul>
+    <p class="muted">StockTwits 是美股散户的社交平台，发帖时可以自己标"看多/看空"，这里统计的就是这个标注，不需要猜语气。X（推特）的数据接口按条收费（每读一条 0.005 美元），Reddit 屏蔽了云端服务器，所以用 StockTwits 代替，它的用户群和 X 上的美股散户高度重合。每次只能拿到最新 150 条，热门股可能只覆盖几小时。</p></details>`;
+}
+
+function socialChart(el, S) {
+  if (!el || !window.Plotly) return;
+  Plotly.newPlot(el, [{ x: S.hist.map(h => h.d), y: S.hist.map(h => Math.round(h.pct * 100)), type: "scatter", mode: "lines+markers", name: "看多占比", line: { color: "#4f46e5", width: 2 } }],
+    { height: 200, margin: { l: 40, r: 10, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", yaxis: { range: [0, 100], ticksuffix: "%", gridcolor: "#eef2f7", fixedrange: true }, xaxis: { type: "date", showgrid: false, fixedrange: true },
+      shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: S.base * 100, y1: S.base * 100, line: { color: "#9ca3af", dash: "dot", width: 1 } }], showlegend: false }, { displaylogo: false, responsive: true });
+}
+
+function addSocial(card, r, newsSc, d) {
+  let S = null, R = null;
+  try { S = socialAnalyze(r); if (S) R = socialRead(S, newsSc); } catch (e) { console.error(e); }
+  if (!S) return null;
+  const side = card.querySelector(".side") || card.querySelector(".chart");
+  side.insertAdjacentHTML(side.classList.contains("side") ? "beforeend" : "beforebegin", `<div class="panel soft">${socialHtml(S, R)}</div>`);
+  try { socialChart(card.querySelector(".socchart"), S); } catch (e) { console.error(e); }
+  return { S, R };
+}
+
+
+// ================= 总览表、持仓体检、分页 =================
+function overviewTable() {
+  const rows = Object.entries(CTX).filter(([k, C]) => !C.mkt).map(([k, C]) => {
+    const d = C.d, n = d.c.length, p = d.c[n - 1], chg = (p / d.c[n - 2] - 1) * 100;
+    const A = C.A || { dir: "neutral", label: "新股，看基本面", score: 0, conf: 1, one: `上市仅 ${n} 个交易日，不做技术判断。` };
+    const sn = C.sent ? `<span class="pill ${C.sent.SR.tone}">${C.sent.SR.sc > 0 ? "+" : ""}${C.sent.SR.sc} ${C.sent.SR.lab}</span>` : '<span class="muted">-</span>';
+    const so = C.soc ? `<span class="pill ${C.soc.R.tone}">看多 ${C.soc.R.pctTxt}</span><div class="muted" style="font-size:12px">${C.soc.R.lab}</div>` : '<span class="muted">-</span>';
+    const cs = (C.chanSig || []).slice(-1)[0];
+    const ch = cs ? `<span class="pill ${cs.buy ? "bull" : "bear"}">${["", "一", "二", "三"][cs.t]}${cs.buy ? "买" : "卖"}</span><div class="muted" style="font-size:12px">${n - 1 - cs.i === 0 ? "今天" : (n - 1 - cs.i) + " 天前"}</div>` : '<span class="muted">-</span>';
+    const pos = Math.max(0, Math.min(100, (A.score + 100) / 2));
+    return `<tr onclick="location.hash='#st/${esc(k)}'"><td class="l tkc"><b>${esc(k)}</b><span>${esc(C.r.name || "")}</span></td>
+      <td><b>${num(p)}</b><div class="${chg >= 0 ? "up" : "down"}" style="font-size:12px">${pct(chg)}</div></td>
+      <td class="l vc"><span class="badge ${toneOf(A.dir)}">${esc(A.label)}</span> <span class="conf"><span class="dots">${dots(A.conf)}</span></span><div class="one">${esc(A.one)}</div></td>
+      <td>${C.A ? `<b>${A.score >= 0 ? "+" : ""}${A.score.toFixed(0)}</b><div class="meter"><i style="left:${pos}%"></i></div>` : "-"}</td>
+      <td class="l">${sn}</td><td class="l">${so}</td><td class="l">${ch}</td>
+      <td>${sparkSvg(d.c.slice(-63), A.dir === "bull" ? "#059669" : A.dir === "bear" ? "#e11d48" : "#d97706")}</td></tr>`;
+  }).join("");
+  return `<div class="tblwrap"><table class="ovt"><thead><tr><th class="l">股票</th><th>价格</th><th class="l">判断（一句话）</th><th>综合分</th><th class="l">新闻情绪</th><th class="l">散户情绪</th><th class="l">缠论最近</th><th>近 3 个月</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function healthCard() {
+  const L = Object.entries(CTX).filter(([k, C]) => !C.mkt);
+  const cnt = t => L.filter(([k, C]) => C.A && toneOf(C.A.dir) === t).length;
+  const chg = L.map(([k, C]) => [k, C.d.c[C.d.c.length - 1] / C.d.c[C.d.c.length - 2] - 1]).sort((a, b) => b[1] - a[1]);
+  const risk = L.filter(([k, C]) => C.A && C.A.newsRisk && C.A.newsRisk.length).map(([k, C]) => `${esc(k)}（${esc(C.A.newsRisk.join("、"))}）`);
+  const hot = L.filter(([k, C]) => C.soc && C.soc.S.pct - C.soc.S.base >= 0.12).map(([k]) => esc(k));
+  const cold = L.filter(([k, C]) => C.sent && C.sent.SR.sc <= -25).map(([k]) => esc(k));
+  return `<div class="panel hc"><div class="ptitle">持仓体检</div>
+    <div class="row3"><div class="c-bull"><b>${cnt("bull")}</b>偏多</div><div class="c-neu"><b>${cnt("neutral")}</b>中性/观望</div><div class="c-bear"><b>${cnt("bear")}</b>偏空</div></div>
+    ${chg.length ? `<div class="kv">今日最强 <b class="up">${esc(chg[0][0])} ${pct(chg[0][1] * 100)}</b>，最弱 <b class="down">${esc(chg[chg.length - 1][0])} ${pct(chg[chg.length - 1][1] * 100)}</b></div>` : ""}
+    ${risk.length ? `<div class="kv down">⚠ 新闻风险：${risk.join("；")}</div>` : '<div class="kv muted">没有检测到重大新闻风险</div>'}
+    ${cold.length ? `<div class="kv">新闻明显偏负面：${cold.join("、")}</div>` : ""}
+    ${hot.length ? `<div class="kv">散户明显亢奋（反向警惕）：${hot.join("、")}</div>` : ""}
+    <div class="kv muted" style="margin-top:8px">去「个股」看每只的完整推理，「问 Claude」可以直接提问。</div></div>`;
+}
+
+const SECS = ["ov", "st", "wb", "ask", "fw"]; let STSEL = null, CURTAB = null;
+function showTab() {
+  let [tab, sub] = decodeURIComponent(location.hash.slice(1)).split("/");
+  if (!SECS.includes(tab)) { if (tab && document.getElementById(tab) && document.getElementById(tab).classList.contains("stock")) { sub = tab; tab = "st"; } else tab = "ov"; }
+  document.querySelectorAll("section[data-sec]").forEach(x => x.hidden = x.dataset.sec !== tab);
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+  if (tab === "st") {
+    const cards = [...document.querySelectorAll("#stocks > .stock")];
+    STSEL = sub && cards.some(c => c.id === sub) ? sub : STSEL || (cards[0] && cards[0].id);
+    cards.forEach(c => c.hidden = c.id !== STSEL);
+    document.querySelectorAll("#stnav a").forEach(a => a.classList.toggle("on", a.dataset.t === STSEL));
+  }
+  if (CURTAB !== tab || tab === "st") window.scrollTo(0, 0);
+  CURTAB = tab;
+  requestAnimationFrame(() => document.querySelectorAll(`section[data-sec="${tab}"] .js-plotly-plot`).forEach(p => { if (p.offsetParent) try { Plotly.Plots.resize(p); } catch (e) { } }));
+}
+window.addEventListener("hashchange", showTab);
+
 function render() {
   if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
   const days = REPORT.days || 180;
@@ -1586,13 +1751,12 @@ function render() {
   let mkt = null; try { mkt = marketAnalysis(REPORT.market); } catch (e) { console.error(e); }
   MKT = mkt;
   document.getElementById("market").innerHTML = marketPanel(mkt);
-  document.getElementById("chips").innerHTML = `<a href="#market">大盘</a><a href="#wb">图表</a><a href="#ask">问 Claude</a>` + REPORT.tickers.map(r => `<a href="#${esc(r.ticker)}">${esc(r.ticker)}</a>`).join("");
   let tv = 0, tc = 0;
 
   for (const r of REPORT.tickers) {
     const T = esc(r.ticker);
     const d = r.t ? clean(r) : null;
-    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); const SN = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T); CTX[r.ticker] = { d, I: null, short: true, r, news: filterNews(r), sent: SN }; continue; }
+    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); const SN = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T); CTX[r.ticker] = { d, I: null, short: true, r, news: filterNews(r), sent: SN, soc: addSocial(stocks.lastElementChild, r, SN ? SN.SR.sc : null, d) }; continue; }
     if (r.error || !d || d.c.length < 80) {
       tiles.insertAdjacentHTML("beforeend", `<div class="tile"><span class="tk">${T}</span> <span class="down">行情获取失败</span><div class="muted">${esc(r.error || "数据不足")}</div></div>`);
       continue;
@@ -1620,7 +1784,7 @@ function render() {
       const errs = (r.newsErrors || []).length >= 3 ? '<p class="muted">新闻源暂时都不可用。</p>' : "";
       stocks.insertAdjacentHTML("beforeend", `<div class="stock" id="${T}">
         <h2>${T} <span class="muted">${num(p)} ${pct(chg)} · ${d.t[i]}</span></h2>
-        <div class="verdict ${toneOf(A.dir)}"><div class="vl">${esc(A.label)} <span class="conf">把握 <span class="dots">${dots(A.conf)}</span> · 综合 ${A.score >= 0 ? "+" : ""}${A.score.toFixed(0)}</span></div>
+        <div class="sgrid"><div class="scol"><div class="verdict ${toneOf(A.dir)}"><div class="vl">${esc(A.label)} <span class="conf">把握 <span class="dots">${dots(A.conf)}</span> · 综合 ${A.score >= 0 ? "+" : ""}${A.score.toFixed(0)}</span></div>
           <div class="kv"><b>判断：</b>${esc(A.one)}</div>
           <div class="kv"><b>操作：</b>${esc(A.action)}</div>
           <div class="kv"><b>主要矛盾：</b>${esc(A.conflict)}</div>
@@ -1629,7 +1793,7 @@ function render() {
           ${A.newsNote ? `<div class="kv down"><b>${esc(A.newsNote)}</b></div>` : ""}${A.newsGood ? `<div class="kv up">${esc(A.newsGood)}</div>` : ""}</div>
         <div class="ptitle">证据与权重</div>${evidenceTable(A)}
         <div class="kv"><b>股性：${esc(A.pers.type)}。</b>${esc(A.pers.desc)}${esc(A.pers.filt)}</div>
-        <div style="margin:8px 0">${recent}</div>
+        <div style="margin:8px 0">${recent}</div></div><div class="side"></div></div>
         <div class="chart"></div>
         ${CR ? `<details><summary>缠论解读（笔、中枢、背驰、买卖点）</summary>${CR.html}</details>` : ""}
         <details><summary>逐项解读</summary><div class="interp">${IN.html}</div></details>
@@ -1637,6 +1801,7 @@ function render() {
         ${backtestTables(ES, ST, I.n)}
         <details><summary>近期新闻（${filterNews(r).length}）</summary>${newsList(r)}${errs}</details></div>`);
       CTX[r.ticker].sent = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T);
+      CTX[r.ticker].soc = addSocial(stocks.lastElementChild, r, CTX[r.ticker].sent ? CTX[r.ticker].sent.SR.sc : null, d);
       const el = stocks.lastElementChild.querySelector(".chart");
       if (window.Plotly) chart(el, d, I, r.cost, days); else el.innerHTML = '<p class="down">图表库加载失败（需要联网访问 cdn.plot.ly）。</p>';
     } catch (e) {
@@ -1645,11 +1810,14 @@ function render() {
     }
   }
   try { const S = REPORT.market && REPORT.market.SPY; if (S && S.t && !CTX.SPY) { const d = clean(S); CTX.SPY = { d, I: indicators(d), mkt: true, r: { ticker: "SPY" }, news: [] }; } } catch (e) { console.error(e); }
+  try { document.getElementById("tbl").innerHTML = overviewTable(); document.getElementById("health").innerHTML = healthCard(); } catch (e) { console.error(e); }
+  document.getElementById("stnav").innerHTML = Object.entries(CTX).filter(([k, C]) => !C.mkt).map(([k, C]) => `<a href="#st/${esc(k)}" data-t="${esc(k)}"><span class="dot ${C.A ? toneOf(C.A.dir) : "neutral"}"></span>${esc(k)} <small>${C.A ? esc(C.A.label.replace(" ⚠", "")) : "新股"}</small></a>`).join("");
   try { wbInit(); } catch (e) { console.error(e); }
   try { askInit(); } catch (e) { console.error(e); document.getElementById("ask").style.display = "none"; }
   if (tc) document.getElementById("total").innerHTML = `<div class="panel">持仓总市值 <b>${num(tv, 0)}</b> · 总成本 ${num(tc, 0)} · 浮动盈亏 <b>${tv - tc >= 0 ? "+" : ""}${num(tv - tc, 0)}</b> (${pct((tv / tc - 1) * 100)})</div>`;
 }
 try { render(); } catch (e) { document.getElementById("meta").textContent = "报告渲染出错：" + e.message; console.error(e); }
+showTab();
 </script>
 </body>
 </html>

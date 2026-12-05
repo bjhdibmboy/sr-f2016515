@@ -22,6 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Restore social sentiment history
+        uses: actions/cache@v4
+        with:
+          path: history
+          key: social-history-${{ github.run_id }}
+          restore-keys: social-history-
       - name: Generate report
         shell: pwsh
         env:

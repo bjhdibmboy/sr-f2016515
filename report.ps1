@@ -109,7 +109,7 @@ function Get-News([string]$t, [string]$name = '') {
     return @{ news = @($out); errors = @($errs); q = $q }
 }
 
-# ---- 社交媒体：StockTwits（用户自己标注看多/看空）+ Reddit 讨论（尽力而为，失败不影响报告） ----
+# ---- 社交媒体：StockTwits（用户自己标注看多/看空；尽力而为，失败不影响报告）。Reddit 屏蔽了云端服务器，X 的接口按条收费，所以没用 ----
 function Get-StockTwits([string]$t) {
     $msgs = @(); $max = $null
     for ($k = 0; $k -lt 5; $k++) {
@@ -118,20 +118,14 @@ function Get-StockTwits([string]$t) {
         if (-not $j.messages) { break }
         foreach ($m in $j.messages) {
             $s = $null; if ($m.entities -and $m.entities.sentiment) { $s = [string]$m.entities.sentiment.basic }
-            $msgs += [pscustomobject]@{ d = [string]$m.created_at; s = $s; b = ([string]$m.body).Substring(0, [Math]::Min(200, ([string]$m.body).Length)); f = [int]$m.user.followers }
+            $cd = $m.created_at; if ($cd -is [datetime]) { $cd = $cd.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") }
+            $msgs += [pscustomobject]@{ id = [int64]$m.id; d = [string]$cd; s = $s; b = ([string]$m.body).Substring(0, [Math]::Min(200, ([string]$m.body).Length)); f = [int]$m.user.followers }
         }
         $max = $j.cursor.max; if (-not $j.cursor.more) { break }
         Start-Sleep -Milliseconds 700
     }
     return @($msgs)
 }
-function Get-Reddit([string]$t, [string]$word) {
-    $q = [uri]::EscapeDataString($(if ($word) { "$t OR $word" } else { $t }))
-    $u = "https://www.reddit.com/r/wallstreetbets+stocks+investing+StockMarket+options/search.json?q=$q&restrict_sr=1&sort=new&t=month&limit=100"
-    $j = (Get-Text $u 2) | ConvertFrom-Json
-    return @($j.data.children | ForEach-Object { [pscustomobject]@{ title = [string]$_.data.title; sub = [string]$_.data.subreddit; d = [int64]$_.data.created_utc; sc = [int]$_.data.score; nc = [int]$_.data.num_comments; link = "https://www.reddit.com" + [string]$_.data.permalink } })
-}
-
 # 近 8 周的新闻标题（按周分段查 Google News，避免只拿到最近几天），用于新闻情绪走势
 function Get-NewsHistory([string]$q, [int]$weeks = 8) {
     $all = @(); $seen = @{}
@@ -191,7 +185,6 @@ foreach ($h in $holdings) {
         $r.news = $n.news; $r.newsErrors = $n.errors
         $r.newsHist = Get-NewsHistory $n.q
         try { $r.stocktwits = Get-StockTwits $h.ticker; Write-Host "  StockTwits: $($r.stocktwits.Count) messages" } catch { $r.socialErrors += @("StockTwits"); Write-Host "  StockTwits failed: $($_.Exception.Message)" -ForegroundColor Yellow }
-        try { $w = (($p.name -replace '[,.()]', ' ').Split(' ', [StringSplitOptions]::RemoveEmptyEntries) | Where-Object { $_.Length -gt 2 -and $_ -notmatch '^(Inc|Corp|Corporation|The|Invesco|Trust)$' } | Select-Object -First 1); $r.reddit = Get-Reddit $h.ticker $w; Write-Host "  Reddit: $($r.reddit.Count) posts" } catch { $r.socialErrors += @("Reddit"); Write-Host "  Reddit failed: $($_.Exception.Message)" -ForegroundColor Yellow }
         $note = if ($n.errors.Count) { " (skipped: $($n.errors -join ', '))" } else { '' }
         Write-Host ("  {0} bars, {1} news, {2} headlines in 8 weeks{3}" -f $p.c.Count, $n.news.Count, $r.newsHist.Count, $note)
     } catch {
@@ -216,6 +209,23 @@ foreach ($m in 'SPY', '^VIX', 'TLT', 'HYG', 'IEF') {
 }
 try { $market.cnn = Get-FearGreed; Write-Host ("  CNN Fear & Greed: {0:N0} ({1})" -f $market.cnn.score, $market.cnn.rating) }
 catch { Write-Host "  CNN Fear & Greed unavailable, using own index only" }
+
+# ---- StockTwits 情绪快照历史（靠 GitHub Actions 缓存在每次运行之间保留） ----
+$histFile = Join-Path $PSScriptRoot 'history/social.json'
+$hist = @{}
+if (Test-Path $histFile) {
+    try { $o = Get-Content $histFile -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($pp in $o.PSObject.Properties) { $hist[$pp.Name] = @($pp.Value | ForEach-Object { $dd = $_.d; if ($dd -is [datetime]) { $dd = $dd.ToString('yyyy-MM-dd') }; [pscustomobject]@{ d = [string]$dd; bull = [int]$_.bull; bear = [int]$_.bear; n = [int]$_.n; hrs = [double]$_.hrs } }) } } catch { Write-Host "  social history unreadable, starting fresh" }
+}
+$todayS = (Get-Date).ToString('yyyy-MM-dd')
+foreach ($r in $results) {
+    $m = @($r.stocktwits); if ($m.Count -lt 10) { continue }
+    $bull = @($m | Where-Object { $_.s -eq 'Bullish' }).Count; $bear = @($m | Where-Object { $_.s -eq 'Bearish' }).Count
+    $ds = @($m | ForEach-Object { [datetime]::Parse($_.d).ToUniversalTime() } | Sort-Object)
+    $snap = [pscustomobject]@{ d = $todayS; bull = $bull; bear = $bear; n = $m.Count; hrs = [math]::Round(($ds[-1] - $ds[0]).TotalHours, 1) }
+    $arr = @(@($hist[$r.ticker]) | Where-Object { $_ -and $_.d -ne $todayS }) + @($snap) | Select-Object -Last 180
+    $hist[$r.ticker] = $arr; $r.socialHist = $arr
+}
+try { New-Item -ItemType Directory -Force -Path (Split-Path $histFile) | Out-Null; $hist | ConvertTo-Json -Depth 5 | Set-Content $histFile -Encoding UTF8 } catch { Write-Host "  could not save social history" }
 
 $data = [ordered]@{ generated = (Get-Date).ToString('yyyy-MM-dd HH:mm'); days = $Days; demo = $false; repo = $env:GITHUB_REPOSITORY; benchmark = $bench; market = $market; tickers = @($results) }
 $json = $data | ConvertTo-Json -Depth 8 -Compress
