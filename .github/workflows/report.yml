@@ -35,6 +35,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path site | Out-Null
           ./report.ps1 -NoOpen -Out site/index.html
+          Copy-Item lw.js site/lw.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
