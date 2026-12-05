@@ -109,6 +109,29 @@ function Get-News([string]$t, [string]$name = '') {
     return @{ news = @($out); errors = @($errs); q = $q }
 }
 
+# ---- 社交媒体：StockTwits（用户自己标注看多/看空）+ Reddit 讨论（尽力而为，失败不影响报告） ----
+function Get-StockTwits([string]$t) {
+    $msgs = @(); $max = $null
+    for ($k = 0; $k -lt 5; $k++) {
+        $u = "https://api.stocktwits.com/api/2/streams/symbol/$([uri]::EscapeDataString($t)).json" + $(if ($max) { "?max=$max" } else { '' })
+        $j = (Get-Text $u 2) | ConvertFrom-Json
+        if (-not $j.messages) { break }
+        foreach ($m in $j.messages) {
+            $s = $null; if ($m.entities -and $m.entities.sentiment) { $s = [string]$m.entities.sentiment.basic }
+            $msgs += [pscustomobject]@{ d = [string]$m.created_at; s = $s; b = ([string]$m.body).Substring(0, [Math]::Min(200, ([string]$m.body).Length)); f = [int]$m.user.followers }
+        }
+        $max = $j.cursor.max; if (-not $j.cursor.more) { break }
+        Start-Sleep -Milliseconds 700
+    }
+    return @($msgs)
+}
+function Get-Reddit([string]$t, [string]$word) {
+    $q = [uri]::EscapeDataString($(if ($word) { "$t OR $word" } else { $t }))
+    $u = "https://www.reddit.com/r/wallstreetbets+stocks+investing+StockMarket+options/search.json?q=$q&restrict_sr=1&sort=new&t=month&limit=100"
+    $j = (Get-Text $u 2) | ConvertFrom-Json
+    return @($j.data.children | ForEach-Object { [pscustomobject]@{ title = [string]$_.data.title; sub = [string]$_.data.subreddit; d = [int64]$_.data.created_utc; sc = [int]$_.data.score; nc = [int]$_.data.num_comments; link = "https://www.reddit.com" + [string]$_.data.permalink } })
+}
+
 # 近 8 周的新闻标题（按周分段查 Google News，避免只拿到最近几天），用于新闻情绪走势
 function Get-NewsHistory([string]$q, [int]$weeks = 8) {
     $all = @(); $seen = @{}
@@ -159,7 +182,7 @@ if (-not $holdings) { Write-Error 'No tickers. Edit holdings.csv or use -Tickers
 $results = @()
 foreach ($h in $holdings) {
     Write-Host "Fetching $($h.ticker) ..."
-    $r = [ordered]@{ ticker = $h.ticker; shares = $h.shares; cost = $h.cost }
+    $r = [ordered]@{ ticker = $h.ticker; shares = $h.shares; cost = $h.cost; socialErrors = @() }
     try {
         $p = Get-Prices $h.ticker
         foreach ($k in $p.Keys) { $r[$k] = $p[$k] }
@@ -167,6 +190,8 @@ foreach ($h in $holdings) {
         $r.name = $p.name
         $r.news = $n.news; $r.newsErrors = $n.errors
         $r.newsHist = Get-NewsHistory $n.q
+        try { $r.stocktwits = Get-StockTwits $h.ticker; Write-Host "  StockTwits: $($r.stocktwits.Count) messages" } catch { $r.socialErrors += @("StockTwits"); Write-Host "  StockTwits failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+        try { $w = (($p.name -replace '[,.()]', ' ').Split(' ', [StringSplitOptions]::RemoveEmptyEntries) | Where-Object { $_.Length -gt 2 -and $_ -notmatch '^(Inc|Corp|Corporation|The|Invesco|Trust)$' } | Select-Object -First 1); $r.reddit = Get-Reddit $h.ticker $w; Write-Host "  Reddit: $($r.reddit.Count) posts" } catch { $r.socialErrors += @("Reddit"); Write-Host "  Reddit failed: $($_.Exception.Message)" -ForegroundColor Yellow }
         $note = if ($n.errors.Count) { " (skipped: $($n.errors -join ', '))" } else { '' }
         Write-Host ("  {0} bars, {1} news, {2} headlines in 8 weeks{3}" -f $p.c.Count, $n.news.Count, $r.newsHist.Count, $note)
     } catch {
