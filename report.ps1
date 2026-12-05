@@ -159,7 +159,7 @@ if ($Benchmark) {
 Write-Host "Fetching market sentiment data ..."
 $market = [ordered]@{}
 foreach ($m in 'SPY', '^VIX', 'TLT', 'HYG', 'IEF') {
-    try { $market[$m] = Get-Prices $m '2y' } catch { Write-Host "  $m failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+    try { $market[$m] = Get-Prices $m '10y' } catch { Write-Host "  $m failed: $($_.Exception.Message)" -ForegroundColor Yellow }
 }
 try { $market.cnn = Get-FearGreed; Write-Host ("  CNN Fear & Greed: {0:N0} ({1})" -f $market.cnn.score, $market.cnn.rating) }
 catch { Write-Host "  CNN Fear & Greed unavailable, using own index only" }
