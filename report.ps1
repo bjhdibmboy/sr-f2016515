@@ -112,7 +112,7 @@ function Get-News([string]$t, [string]$name = '') {
 # ---- 社交媒体：StockTwits（用户自己标注看多/看空；尽力而为，失败不影响报告）。Reddit 屏蔽了云端服务器，X 的接口按条收费，所以没用 ----
 function Get-StockTwits([string]$t) {
     $msgs = @(); $max = $null
-    for ($k = 0; $k -lt 5; $k++) {
+    for ($k = 0; $k -lt 10; $k++) {
         $u = "https://api.stocktwits.com/api/2/streams/symbol/$([uri]::EscapeDataString($t)).json" + $(if ($max) { "?max=$max" } else { '' })
         $j = (Get-Text $u 2) | ConvertFrom-Json
         if (-not $j.messages) { break }

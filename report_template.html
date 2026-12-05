@@ -627,7 +627,7 @@ function analyze(d, I, ES, ST, bench, mkt) {
   if (dir === "bull" && ob) { label = "持有，不追高"; action = `拿着不动，新买入等回落到 ${lv(s1)} 一带。`; }
   else if (dir === "bull" && conf >= 2) { label = mrStock ? "持有，回调可加" : "持有"; action = `趋势在你这边。${mrStock ? `回调到 ${lv(s1)} 附近可以分批加。` : ""}收盘跌破 ${lv(s2)} 再考虑减仓。`; }
   else if (dir === "bull") { label = "持有"; action = `偏多但把握不大，不加仓；跌破 ${lv(s1)} 先减一部分。`; }
-  else if (dir === "bear" && strongDown) { label = "减仓防守"; action = `下跌趋势强（ADX ${f0(adx)}），超卖后还可能继续超卖。反弹到 ${lv(r1)} 附近减仓，跌破 ${lv(s2)} 止损。`; }
+  else if (dir === "bear" && strongDown) { label = "减仓防守"; action = `下跌趋势强（ADX ${f0(adx)}）${I.rsi[i] < 30 || I.rsi2[i] < 10 ? "，已经超卖但强趋势里超卖还可能继续超卖，别急着抄底" : "，别抄底"}。反弹到 ${lv(r1)} 附近减仓，跌破 ${lv(s2)} 止损。`; }
   else if (dir === "bear" && os && mrStock) { label = "不卖在低点，反弹减"; action = `已超卖，而这只股票历史上超卖后多反弹，现在卖容易卖在低点。等反弹到 ${lv(r1)} 附近再减，跌破 ${lv(s2)} 止损。`; }
   else if (dir === "bear") { label = "减仓 / 不加仓"; action = `证据偏空，不加仓；反弹到 ${lv(r1)} 附近减一部分，跌破 ${lv(s1)} 进一步减。`; }
   else { label = "持有观望"; action = `等方向：${bullTrig || "向上突破"} 转偏多；${bearTrig || "向下破位"} 转偏空。`; }
@@ -776,6 +776,7 @@ function filterNews(r) {
   return (r.news || []).filter(nw => {
     const t = String(nw.title || "");
     if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false;
+    if (tk === "GC=F" && /goldman|gold fields|gold reserve|golden|goldcorp|barrick gold|gold royalty|gold corp|gold mining stock/i.test(t)) return false;
     const tl = t.toLowerCase();
     return keys.some(k => k && new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(tl));
   }).map((nw, k) => ({ nw, k, f: /stock|share|earning|analyst|price target|investor|revenue|sec\b|filing|guidance|downgrad|upgrad|valuation|market|deal|lawsuit|probe|regulat|nasdaq|wall street|rally|slump|sell-?off/i.test(nw.title) ? 0 : 1 }))
@@ -1050,7 +1051,7 @@ function newsRelevant(r) {
   const words = String(r.name || "").replace(/[,.()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w.toUpperCase()));
   const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"], "GC=F": ["gold", "bullion"] };
   const keys = [tk, ...words.slice(0, 1), ...(alias[tk] || [])].map(w => w.toLowerCase()).filter(Boolean).map(k => new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`));
-  const f = nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; const tl = t.toLowerCase(); return keys.some(re => re.test(tl)); };
+  const f = nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; if (tk === "GC=F" && /goldman|gold fields|gold reserve|golden|goldcorp|barrick gold|gold royalty|gold corp|gold mining stock/i.test(t)) return false; const tl = t.toLowerCase(); return keys.some(re => re.test(tl)); };
   f.keys = keys; return f;
 }
 
