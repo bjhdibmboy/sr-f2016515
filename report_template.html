@@ -458,8 +458,8 @@ function personality(ES, ST) {
   const bh = ST.find(s => s.name === "买入持有");
   const trendBest = ST.filter(s => /MA200|MA50|Supertrend|MACD/.test(s.name)).sort((a, b) => b.sharpe - a.sharpe)[0];
   let type, desc;
-  const trendOK = trendBest && bh && (trendBest.sharpe > bh.sharpe + 0.05 || (trendBest.cagr > bh.cagr - 0.03 && trendBest.mdd > bh.mdd + 0.15));
-  if (trendOK && mr <= 0.005) { type = "趋势型"; desc = `趋势过滤在它身上明显有效（「${trendBest.name}」夏普 ${f2(trendBest.sharpe)}，买入持有 ${f2(bh.sharpe)}），但抄底信号没有优势（超卖类超额 ${P(mr)}）。对它：顺势持有，跌破长期趋势就该减，不要用“超卖”当买入理由。`; }
+  const trendOK = trendBest && bh && trendBest.sharpe > bh.sharpe + 0.1 && trendBest.cagr > bh.cagr - 0.04;
+  if (trendOK && mr <= 0.005) { type = "趋势型"; desc = `趋势过滤在它身上有效（「${trendBest.name}」夏普 ${f2(trendBest.sharpe)}，买入持有 ${f2(bh.sharpe)}），但抄底信号没有优势（超卖类超额 ${P(mr)}）。对它：顺势持有，跌破长期趋势就该减，不要用“超卖”当买入理由。`; }
   else if (trendOK && mr > 0.005) { type = "双向有效型"; desc = `趋势过滤有效（「${trendBest.name}」夏普 ${f2(trendBest.sharpe)} vs 买入持有 ${f2(bh.sharpe)}），在上升趋势中的超卖也有超额（${P(mr)}）。对它：趋势向上时逢低买，趋势向下时别抄底。`; }
   else if (mr > 0.005 && mo < 0.003) { type = "均值回归型"; desc = `跌多了容易反弹（超卖类信号 20 日平均超额 ${P(mr)}），追涨突破效果差（${P(mo)}）。对它：回调到支撑附近是机会，突破新高别急着追。`; }
   else if (mo > 0.005 && mr < 0.003) { type = "趋势动量型"; desc = `强者恒强（突破类信号超额 ${P(mo)}），抄底效果差（${P(mr)}）。对它：顺势而为，跌破趋势线要果断。`; }
@@ -708,13 +708,14 @@ function filterNews(r) {
   const tk = String(r.ticker || "").toUpperCase();
   const stop = new Set(["INC", "INC.", "CORP", "CORPORATION", "CO", "LTD", "PLC", "THE", "CLASS", "COMPANY", "HOLDINGS", "GROUP", "TRUST", "SERIES", "PBC", "A", "1", "ETF"]);
   const words = String(r.name || "").replace(/[,.()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w.toUpperCase()));
-  const keys = [tk, ...words.slice(0, 1)].map(w => w.toLowerCase());
+  const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"] };
+  const keys = [tk, ...words.slice(0, 1), ...(alias[tk] || [])].map(w => w.toLowerCase());
   return (r.news || []).filter(nw => {
     const t = String(nw.title || "");
     if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false;
     const tl = t.toLowerCase();
     return keys.some(k => k && new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(tl));
-  });
+  }).slice(0, 12);
 }
 const RISK = [[/investigat|probe|subpoena|sec (charges|inquiry)|doj\b|antitrust|lawsuit|sued|class action/i, "调查/诉讼"], [/delay(s|ed)? (its )?(10-q|10-k|filing|earnings)|restat|accounting|auditor|material weakness/i, "财报/会计问题"],
   [/ceo .*(resign|depart|step(s)? down|ousted|fired)|(resign|depart|step(s)? down).* ceo|management (turmoil|shake)/i, "管理层变动"], [/downgrad/i, "评级下调"], [/guidance cut|cuts? (its )?(guidance|forecast|outlook)|warns|profit warning|miss(es|ed)? (estimates|expectations)/i, "业绩预警/不及预期"],
@@ -740,7 +741,7 @@ function renderShort(r, d, T, tiles, stocks) {
     <div class="kv"><b>状态：</b>上市 ${n} 个交易日，区间 ${f2(lo)}–${f2(hi)}，较首日收盘 ${P(p / first - 1)}。</div>
     <div class="kv"><b>为什么不判断：</b>均线、RSI、MACD 至少要几十个交易日才有意义，回测也没有样本。新股早期主要由基本面、市场情绪和筹码解禁驱动。</div>
     <div class="kv"><b>风险参考：</b>上市以来低点 ${f2(lo)}。跌破说明上市后的买盘全部被套，抛压会加大。</div></div>
-    <div class="chart"></div><details open><summary>近期新闻</summary>${newsList(r)}</details></div>`);
+    <div class="chart"></div><details open><summary>近期新闻（${filterNews(r).length}）</summary>${newsList(r)}</details></div>`);
   const el = stocks.lastElementChild.querySelector(".chart");
   if (window.Plotly) Plotly.newPlot(el, [{ x: d.t, open: d.o, high: d.h, low: d.l, close: d.c, type: "candlestick", increasing: { line: { color: "#16a34a" } }, decreasing: { line: { color: "#dc2626" } } }],
     { height: 320, margin: { l: 45, r: 10, t: 10, b: 30 }, xaxis: { type: "category", rangeslider: { visible: false }, nticks: 6 }, showlegend: false }, { displaylogo: false, responsive: true });
@@ -775,6 +776,7 @@ function render() {
       const NS = newsScan(filterNews(r));
       if (NS.risk.length) { A.conf = Math.max(1, A.conf - 1); A.confWhy.push(`新闻里出现${NS.risk.map(x => x.lab).join("、")}，技术面无法反映这类风险`); A.label += " ⚠"; }
       A.newsRisk = NS.risk.map(x => x.lab);
+      A.one = A.one.replace(/把握[低中高]/, "把握" + ["", "低", "中", "高"][A.conf]);
       A.newsNote = NS.risk.length ? `⚠ 新闻风险：${NS.risk.map(x => `${x.lab}（${x.n} 条，例：“${x.ex}”）`).join("；")}。这类事件会让技术信号失效，建议先看清楚再操作。` : "";
       A.newsGood = NS.good.length ? `新闻利好：${NS.good.map(x => `${x.lab}（${x.n} 条）`).join("、")}。` : "";
       const IN = interpret(d, I, ES, ST, B);

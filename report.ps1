@@ -81,13 +81,15 @@ function Get-Rss([string]$url, [string]$defaultSource) {
     return $items
 }
 
-function Get-News([string]$t) {
+function Get-News([string]$t, [string]$name = '') {
     $all = @(); $errs = @()
     $enc = [uri]::EscapeDataString($t)
+    $word = (($name -replace '[,.()]', ' ').Split(' ', [StringSplitOptions]::RemoveEmptyEntries) | Where-Object { $_.Length -gt 2 -and $_ -notmatch '^(Inc|Corp|Corporation|The|Invesco)$' } | Select-Object -First 1)
+    $q = if ($word) { [uri]::EscapeDataString("$t OR `"$word`"") } else { "$enc+stock" }
     $sources = @(
         @{ name = 'Yahoo'; url = "https://feeds.finance.yahoo.com/rss/2.0/headline?s=$enc&region=US&lang=en-US"; src = 'Yahoo Finance' },
-        @{ name = 'Google News'; url = "https://news.google.com/rss/search?q=$enc+stock+when:${NewsDays}d&hl=en-US&gl=US&ceid=US:en"; src = 'Google News' },
-        @{ name = 'Bing News'; url = "https://www.bing.com/news/search?q=$enc+stock&format=rss&setlang=en-US"; src = 'Bing News' }
+        @{ name = 'Google News'; url = "https://news.google.com/rss/search?q=$q+when:${NewsDays}d&hl=en-US&gl=US&ceid=US:en"; src = 'Google News' },
+        @{ name = 'Bing News'; url = "https://www.bing.com/news/search?q=$q&format=rss&setlang=en-US"; src = 'Bing News' }
     )
     foreach ($s in $sources) {
         try { $got = @(Get-Rss $s.url $s.src); $all += $got } catch { $errs += "$($s.name)" }
@@ -102,7 +104,7 @@ function Get-News([string]$t) {
         if ($seen.ContainsKey($key) -or ($n.date -and $n.date -lt $cutoff)) { continue }
         $seen[$key] = 1
         $out += [pscustomobject]@{ title = $n.title; link = $n.link; source = $n.source; date = if ($n.date) { $n.date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") } else { $null } }
-        if ($out.Count -ge 12) { break }
+        if ($out.Count -ge 40) { break }
     }
     return @{ news = @($out); errors = @($errs) }
 }
@@ -138,7 +140,8 @@ foreach ($h in $holdings) {
     try {
         $p = Get-Prices $h.ticker
         foreach ($k in $p.Keys) { $r[$k] = $p[$k] }
-        $n = Get-News $h.ticker
+        $n = Get-News $h.ticker $p.name
+        $r.name = $p.name
         $r.news = $n.news; $r.newsErrors = $n.errors
         $note = if ($n.errors.Count) { " (skipped: $($n.errors -join ', '))" } else { '' }
         Write-Host ("  {0} bars, {1} news{2}" -f $p.c.Count, $n.news.Count, $note)
