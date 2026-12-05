@@ -432,7 +432,7 @@ function glance(d, I, ES, ms) {
   const sigs = ES.rows.filter(s => s.lastIdx != null && i - s.lastIdx <= 10)
     .map(s => ({ s, w: (s.n >= 8 && Math.abs(s.edge20 || 0) >= 0.01 ? 2 : 0) + (10 - (i - s.lastIdx)) / 10 }))
     .sort((a, b) => b.w - a.w).slice(0, 2)
-    .map(({ s }) => { const ok = s.n >= 8 && ((s.tone === "bull" && s.edge20 > 0.01) || (s.tone === "bear" && s.edge20 < -0.01)); return `${s.name.replace(/（.*?）/g, "")}${ok ? "（历史上有效）" : s.n >= 8 && Math.abs(s.edge20) < 0.01 ? "（历史上作用不大）" : ""}`; });
+    .map(({ s }) => { const ago = i - s.lastIdx, when = ago === 0 ? "今天" : `${ago}天前`; const ok = s.n >= 8 && ((s.tone === "bull" && s.edge20 > 0.01) || (s.tone === "bear" && s.edge20 < -0.01)); return `${s.name.replace(/（.*?）/g, "")}（${when}）${ok ? "，历史上有效" : s.n >= 8 && Math.abs(s.edge20) < 0.01 ? "，历史上作用不大" : ""}`; });
   if (dv) sigs.unshift(dv.type === "bull" ? "底背离，下跌动能减弱" : "顶背离，上涨动能减弱");
   if (overbought) sigs.push(`RSI ${f0(rsi)} 超买`); else if (oversold) sigs.push(`RSI ${f0(rsi)} 超卖`);
   const signal = sigs.length ? sigs.slice(0, 3).join("；") : "近期没有新的买卖信号";
@@ -444,6 +444,7 @@ function glance(d, I, ES, ms) {
   else if (longUp && I.stUp[i]) { label = "持有"; atone = "bull"; action = `继续持有；收盘跌破 ${f2(stop || (s1 && s1[1]))} 再考虑减仓。`; }
   else if (longUp) { label = "持有，逢低关注"; atone = "bull"; action = `持有不动；在 ${lvl(s1)} 附近企稳可${dipWorks ? "分批加仓" : "小量加仓"}，跌破 ${lvl(s2)} 再减仓。`; }
   else if (longDown && shortUp) { label = "持有不加仓"; atone = "neutral"; action = `不加仓；反弹到 ${lvl(r1)} 附近可减一部分，放量站上 ${lvl(r1)} 才转积极，跌破 ${lvl(s2)} 止损。`; }
+  else if (longDown && I.adx[i] > 30 && I.mdi[i] > I.pdi[i]) { label = "减仓防守"; atone = "bear"; action = `正在强势下跌（ADX ${f0(I.adx[i])}），超卖后还可能继续跌；不抄底，反弹到 ${lvl(r1)} 附近减仓，跌破 ${lvl(s1)} 止损。`; }
   else if (longDown && oversold) { label = "别在低点割肉"; atone = "neutral"; action = `超卖区不宜恐慌卖出${dipWorks ? "（该股历史上超卖后多数反弹）" : ""}；等反弹到 ${lvl(r1)} 附近再决定，跌破 ${lvl(s2)} 止损。`; }
   else if (longDown) { label = "减仓防守"; atone = "bear"; action = `以防守为主，反弹到 ${lvl(r1)} 附近减仓；跌破 ${lvl(s1)} 风险加大。`; }
   else { label = "观望"; atone = "neutral"; action = `等方向明确：放量站上 ${lvl(r1)} 偏多，跌破 ${lvl(s1)} 偏空。`; }
@@ -460,6 +461,7 @@ function glance(d, I, ES, ms) {
   if (overbought) why.push("短线已经偏热");
   if (oversold) why.push("短线已经超卖");
   if (choppy) why.push("趋势强度弱，方向未定");
+  else if (I.adx[i] > 30 && I.mdi[i] > I.pdi[i]) why.push("下跌趋势强度高");
   if (ms) { const [ml] = moodLabel(ms.score); if (ms.score < 35 || ms.score > 70) why.push(`大盘情绪${ml}`); }
   return { state, tone, signal, label, action, atone, why: why.join("，") + "。" };
 }
