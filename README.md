@@ -6,3 +6,5 @@
 - 改持仓：编辑 `holdings.csv`（仓库公开，只填代码，不要填股数和成本）
 - 手动刷新：Actions → daily-report → Run workflow
 - 仅供个人参考，不构成投资建议。
+
+手机查看地址：https://bjhdibmboy.github.io/sr-f2016515/
