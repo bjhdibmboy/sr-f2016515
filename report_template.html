@@ -715,7 +715,8 @@ function filterNews(r) {
     if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false;
     const tl = t.toLowerCase();
     return keys.some(k => k && new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(tl));
-  }).slice(0, 12);
+  }).map((nw, k) => ({ nw, k, f: /stock|share|earning|analyst|price target|investor|revenue|sec\b|filing|guidance|downgrad|upgrad|valuation|market|deal|lawsuit|probe|regulat|nasdaq|wall street|rally|slump|sell-?off/i.test(nw.title) ? 0 : 1 }))
+    .sort((a, b) => a.f - b.f || a.k - b.k).map(x => x.nw).slice(0, 12);
 }
 const RISK = [[/investigat|probe|subpoena|sec (charges|inquiry)|doj\b|antitrust|lawsuit|sued|class action/i, "调查/诉讼"], [/delay(s|ed)? (its )?(10-q|10-k|filing|earnings)|restat|accounting|auditor|material weakness/i, "财报/会计问题"],
   [/ceo .*(resign|depart|step(s)? down|ousted|fired)|(resign|depart|step(s)? down).* ceo|management (turmoil|shake)/i, "管理层变动"], [/downgrad/i, "评级下调"], [/guidance cut|cuts? (its )?(guidance|forecast|outlook)|warns|profit warning|miss(es|ed)? (estimates|expectations)/i, "业绩预警/不及预期"],
