@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0f172a">
 <title>持仓 Dashboard</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e7eaf1;--up:#059669;--dn:#e11d48;--warn:#d97706;--acc:#4f46e5;--sh:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06)}
 *{box-sizing:border-box}
@@ -113,6 +114,15 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC"
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block}.dot.bull{background:var(--up)}.dot.bear{background:var(--dn)}.dot.neutral{background:var(--warn)}
 .sgrid{display:grid;gap:16px;align-items:start}
 .pbar{position:relative;height:10px;border-radius:5px;background:#fecdd3;overflow:hidden;margin:8px 0 2px}.pb-b{position:absolute;left:0;top:0;bottom:0;background:#34d399}.pb-base{position:absolute;top:-2px;bottom:-2px;width:2px;background:#0f172a}
+.sgrid>*{min-width:0}
+.lwbar{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+.lwbar button{font:inherit;font-size:12px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.lwbar button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.lwbar.sub{margin-top:8px}
+.lwleg,.lwleg2{font-size:11.5px;line-height:1.5;color:#334155;min-height:18px;margin:2px 0}
+.lwleg span,.lwleg2 span{margin-right:8px;white-space:nowrap}
+.lwmain,.lwsub{width:100%;touch-action:pan-y}
+.lwhint{font-size:11px;margin-top:4px}
 section[hidden]{display:none!important}
 .rfb{font:inherit;font-size:13px;font-weight:700;padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;cursor:pointer}
 .rfb:hover{background:rgba(255,255,255,.1)}
@@ -123,6 +133,8 @@ section[hidden]{display:none!important}
 @media (min-width:1000px){.ovgrid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 @media (min-width:1100px){.sgrid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
 @media (min-width:901px){#tiles{display:none}}
+@media (max-width:900px){section[data-sec="ov"]:not([hidden]){display:flex;flex-direction:column}section[data-sec="ov"] .sec{order:1}#tiles{order:2}section[data-sec="ov"] .ovgrid{order:3;margin-top:12px}#total{order:4}}
+@media (max-width:900px){.hd-in{position:relative;gap:6px}.hd h1{font-size:16px}.hd .meta{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100vw - 130px)}.rfb{position:absolute;right:10px;top:8px;padding:4px 10px;font-size:12px}.tabs{width:100%}.tabs a{flex:1;text-align:center;padding:5px 6px;font-size:13px}}
 @media (max-width:900px){#tbl{display:none}.wrap{padding:10px}.hd-in{padding:8px 10px}.stock{padding:14px}}
 @media (max-width:700px){.wrap{padding:8px}.panel,.stock{padding:12px}.tiles{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}th,td{padding:6px 5px}}
 </style>
@@ -814,7 +826,7 @@ function renderShort(r, d, T, tiles, stocks) {
     <div class="kv"><b>风险参考：</b>上市以来低点 ${f2(lo)}。跌破说明上市后的买盘全部被套，抛压会加大。</div></div></div><div class="side"></div></div>
     <div class="chart"></div><details open><summary>近期新闻（${filterNews(r).length}）</summary>${newsList(r)}</details></div>`);
   const el = stocks.lastElementChild.querySelector(".chart");
-  if (window.Plotly) Plotly.newPlot(el, [{ x: d.t, open: d.o, high: d.h, low: d.l, close: d.c, type: "candlestick", increasing: { line: { color: "#16a34a" } }, decreasing: { line: { color: "#dc2626" } } }],
+  if (isMobile()) lwMount(el, { d, I: null, short: true, r }); else if (window.Plotly) Plotly.newPlot(el, [{ x: d.t, open: d.o, high: d.h, low: d.l, close: d.c, type: "candlestick", increasing: { line: { color: "#16a34a" } }, decreasing: { line: { color: "#dc2626" } } }],
     { height: 320, margin: { l: 45, r: 10, t: 10, b: 30 }, xaxis: { type: "category", rangeslider: { visible: false }, nticks: 6 }, showlegend: false }, { displaylogo: false, responsive: true });
 }
 
@@ -1130,7 +1142,7 @@ function sentChart(el, S, d) {
     xaxis: { type: "date", showgrid: false }, yaxis: { range: [-100, 100], zeroline: true, zerolinecolor: "#94a3b8", gridcolor: "#eef2f7", title: { text: "情绪", font: { size: 11 } }, fixedrange: true },
     yaxis2: { overlaying: "y", side: "right", showgrid: false, showticklabels: false, range: [0, 3 * Math.max(1, ...S.daily.map(v => v.n))], fixedrange: true },
     yaxis3: { overlaying: "y", side: "right", showgrid: false, title: { text: "股价", font: { size: 11 } }, fixedrange: true },
-  }, { displaylogo: false, responsive: true });
+  }, { displaylogo: false, responsive: true, staticPlot: isMobile() });
 }
 
 function addSent(card, tile, r, d, T) {
@@ -1143,6 +1155,100 @@ function addSent(card, tile, r, d, T) {
   if (tile) tile.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:4px">新闻情绪 <b class="${SR.tone === "bull" ? "up" : SR.tone === "bear" ? "down" : ""}">${SR.sc > 0 ? "+" : ""}${SR.sc}</b> ${SR.lab}</div>`);
   try { sentChart(card.querySelector(".sentchart"), SE, d); } catch (e) { console.error(e); }
   return { SE, SR };
+}
+
+// ================= 手机触屏 K 线（TradingView Lightweight Charts，Apache-2.0） =================
+const isMobile = () => window.innerWidth < 760;
+const LWS = new WeakMap();
+const LW_TF = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252], ["3Y", 756], ["全部", 1e9]];
+const LW_TOG = [["MA", "均线"], ["BB", "布林"], ["ST", "Supertrend"], ["SIG", "信号"], ["CHAN", "缠论"], ["LV", "支撑阻力"]];
+const LW_SUB = [["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
+
+function lwMount(el, C, init = {}) {
+  if (!window.LightweightCharts) { el.innerHTML = '<p class="muted">图表库加载失败（需要联网访问 cdn.jsdelivr.net）。</p>'; return; }
+  const st0 = LWS.get(el); if (st0 && st0.cleanup) { st0.cleanup(); st0.cleanup = null; }
+  const st = st0 || { tf: init.tf || "6M", tog: new Set(init.tog || ["MA", "SIG"]), sub: init.sub || "MACD" };
+  if (C.short) { st.tog = new Set(); st.sub = "VOL"; }
+  LWS.set(el, st);
+  const btn = (k, on, lab, attr) => `<button data-${attr}="${k}" class="${on ? "on" : ""}">${lab}</button>`;
+  el.innerHTML = `<div class="lwbar">${LW_TF.map(([k]) => btn(k, k === st.tf, k, "tf")).join("")}</div>
+    ${C.short ? "" : `<div class="lwbar">${LW_TOG.map(([k, l]) => btn(k, st.tog.has(k), l, "tg")).join("")}</div>`}
+    <div class="lwleg"></div><div class="lwmain"></div>
+    <div class="lwbar sub">${(C.short ? [["VOL", "成交量"]] : LW_SUB).map(([k, l]) => btn(k, k === st.sub, l, "sb")).join("")}</div>
+    <div class="lwleg2"></div><div class="lwsub"></div>
+    <div class="muted lwhint">单指左右拖动看历史 · 双指缩放 · 按住不放看每天的数值，松手后点一下图表退出</div>`;
+  el.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.tf) st.tf = b.dataset.tf;
+    if (b.dataset.tg) st.tog.has(b.dataset.tg) ? st.tog.delete(b.dataset.tg) : st.tog.add(b.dataset.tg);
+    if (b.dataset.sb) st.sub = b.dataset.sb;
+    lwMount(el, C);
+  };
+  lwDraw(el, C, st);
+}
+
+function lwDraw(el, C, st) {
+  const LC = LightweightCharts, d = C.d, I = C.I, n = d.c.length, W = el.clientWidth || window.innerWidth - 40;
+  const up = "#16a34a", dn = "#dc2626";
+  const base = {
+    width: W, layout: { background: { color: "#ffffff" }, textColor: "#475569", fontSize: 11 },
+    grid: { vertLines: { color: "#f1f5f9" }, horzLines: { color: "#f1f5f9" } },
+    rightPriceScale: { borderColor: "#e2e8f0" }, timeScale: { borderColor: "#e2e8f0", rightOffset: 2, fixLeftEdge: true, lockVisibleTimeRangeOnResize: true },
+    crosshair: { mode: LC.CrosshairMode.Normal },
+    handleScroll: { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
+    handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: false }, axisDoubleClickReset: true },
+    kineticScroll: { touch: true, mouse: false },
+  };
+  const mainEl = el.querySelector(".lwmain"), subEl = el.querySelector(".lwsub");
+  const main = LC.createChart(mainEl, { ...base, height: Math.round(Math.min(380, Math.max(260, W * 0.8))), timeScale: { ...base.timeScale, visible: false } });
+  const sub = LC.createChart(subEl, { ...base, height: 120 });
+  const T = d.t, ser = (a) => a.map((v, i) => v == null || !isFinite(v) ? { time: T[i] } : { time: T[i], value: v });
+  const candle = main.addCandlestickSeries({ upColor: up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn, priceLineVisible: false });
+  candle.setData(T.map((t, i) => ({ time: t, open: d.o[i], high: d.h[i], low: d.l[i], close: d.c[i] })));
+  const line = (ch, a, color, w = 1, style = 0) => { const s = ch.addLineSeries({ color, lineWidth: w, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); s.setData(ser(a)); return s; };
+  const legs = [];
+  if (I && st.tog.has("MA")) { legs.push(["MA20", I.ma20, "#f59e0b"], ["MA50", I.ma50, "#2563eb"], ["MA200", I.ma200, "#7c3aed"]); line(main, I.ma20, "#f59e0b"); line(main, I.ma50, "#2563eb"); line(main, I.ma200, "#7c3aed", 2); }
+  if (I && st.tog.has("BB")) { line(main, I.bbu, "#94a3b8", 1, 2); line(main, I.bbl, "#94a3b8", 1, 2); }
+  if (I && st.tog.has("ST")) { line(main, I.st.map((v, i) => I.stUp[i] ? v : null), up, 2, 2); line(main, I.st.map((v, i) => I.stUp[i] ? null : v), dn, 2, 2); }
+  if (I && st.tog.has("LV")) { const L = levels(d, I); L.sup.slice(0, 2).forEach(([nm, v]) => candle.createPriceLine({ price: v, color: up, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "支撑" })); L.res.slice(0, 2).forEach(([nm, v]) => candle.createPriceLine({ price: v, color: dn, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "阻力" })); }
+  if (C.r && C.r.cost) candle.createPriceLine({ price: C.r.cost, color: "#0891b2", lineWidth: 1, lineStyle: 1, title: "成本" });
+  const mk = [];
+  if (I && st.tog.has("SIG") && C.ES) {
+    for (const g of C.ES.rows.filter(r => !r.chan && r.n >= 8 && ((r.tone === "bull" && r.edge20 > 0.01) || (r.tone === "bear" && r.edge20 < -0.01)))) {
+      let last = -99; for (let i = Math.max(1, n - 800); i < n; i++) if (g.f(i) && i - last >= 5) { last = i; mk.push({ time: T[i], position: g.tone === "bull" ? "belowBar" : "aboveBar", color: g.tone === "bull" ? up : dn, shape: "circle", size: 0.6 }); }
+    }
+  }
+  if (I && st.tog.has("CHAN") && C.chanSig) for (const x of C.chanSig) if (x.i >= n - 800) mk.push({ time: T[x.i], position: x.buy ? "belowBar" : "aboveBar", color: x.buy ? up : dn, shape: x.buy ? "arrowUp" : "arrowDown", text: ["", "一", "二", "三"][x.t] + (x.buy ? "买" : "卖") });
+  if (I && st.tog.has("CHAN") && C.chan) { const bx = C.chan.C.bis; const s = main.addLineSeries({ color: "#0f172a", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); const pts = []; bx.forEach((b, k) => { if (!k) pts.push({ time: T[b.sIdx], value: b.start }); pts.push({ time: T[b.eIdx], value: b.end }); }); s.setData(pts.filter((p, k, a) => !k || p.time > a[k - 1].time)); }
+  mk.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0); candle.setMarkers(mk);
+  // 副图
+  const subLegs = [];
+  if (st.sub === "VOL") { const h = sub.addHistogramSeries({ priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }); h.setData(T.map((t, i) => ({ time: t, value: d.v[i], color: d.c[i] >= d.o[i] ? "rgba(22,163,74,.55)" : "rgba(220,38,38,.55)" }))); subLegs.push(["量", d.v, "#475569"]); if (I) { line(sub, I.volma, "#334155"); subLegs.push(["均量20", I.volma, "#334155"]); } }
+  if (st.sub === "MACD") { const h = sub.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }); h.setData(T.map((t, i) => I.hist[i] == null ? { time: t } : { time: t, value: I.hist[i], color: I.hist[i] >= 0 ? "rgba(22,163,74,.6)" : "rgba(220,38,38,.6)" })); line(sub, I.macd, "#2563eb"); line(sub, I.sig, "#f59e0b"); subLegs.push(["MACD", I.macd, "#2563eb"], ["Signal", I.sig, "#f59e0b"], ["柱", I.hist, "#475569"]); }
+  if (st.sub === "RSI") { const s = line(sub, I.rsi, "#7c3aed", 2); s.createPriceLine({ price: 70, color: "#94a3b8", lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); s.createPriceLine({ price: 30, color: "#94a3b8", lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); line(sub, I.mfi, "#0891b2"); subLegs.push(["RSI14", I.rsi, "#7c3aed"], ["MFI", I.mfi, "#0891b2"]); }
+  if (st.sub === "KDJ") { line(sub, I.K, "#2563eb"); line(sub, I.D, "#f59e0b"); line(sub, I.J, "#7c3aed"); subLegs.push(["K", I.K, "#2563eb"], ["D", I.D, "#f59e0b"], ["J", I.J, "#7c3aed"]); }
+  if (st.sub === "ADX") { const s = line(sub, I.adx, "#111827", 2); s.createPriceLine({ price: 25, color: "#94a3b8", lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); line(sub, I.pdi, up); line(sub, I.mdi, dn); subLegs.push(["ADX", I.adx, "#111827"], ["+DI", I.pdi, up], ["-DI", I.mdi, dn]); }
+  // 同步两张图的平移缩放和十字光标
+  let lock = false;
+  const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (lock || !r) return; lock = true; b.timeScale().setVisibleLogicalRange(r); lock = false; });
+  sync(main, sub); sync(sub, main);
+  const bars = LW_TF.find(x => x[0] === st.tf)[1];
+  main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - bars), to: n + 1 });
+  const idx = new Map(T.map((t, i) => [t, i]));
+  const fmt = v => v == null || !isFinite(v) ? "-" : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(2);
+  const legEl = el.querySelector(".lwleg"), leg2 = el.querySelector(".lwleg2");
+  const showLeg = i => {
+    const ch = i > 0 ? (d.c[i] / d.c[i - 1] - 1) * 100 : 0;
+    legEl.innerHTML = `<b>${T[i]}</b> 开 ${fmt(d.o[i])} 高 ${fmt(d.h[i])} 低 ${fmt(d.l[i])} 收 <b class="${ch >= 0 ? "up" : "down"}">${fmt(d.c[i])} ${ch >= 0 ? "+" : ""}${ch.toFixed(2)}%</b>` +
+      (legs.length ? "<br>" + legs.map(([k, a, c]) => `<span style="color:${c}">${k} ${fmt(a[i])}</span>`).join(" ") : "");
+    leg2.innerHTML = subLegs.map(([k, a, c]) => `<span style="color:${c}">${k} ${fmt(a[i])}</span>`).join(" ");
+  };
+  showLeg(n - 1);
+  const onMove = p => { const i = p && p.time != null ? idx.get(typeof p.time === "string" ? p.time : `${p.time.year}-${String(p.time.month).padStart(2, "0")}-${String(p.time.day).padStart(2, "0")}`) : null; showLeg(i == null ? n - 1 : i); };
+  main.subscribeCrosshairMove(onMove); sub.subscribeCrosshairMove(onMove);
+  const ro = new ResizeObserver(() => { const w = el.clientWidth; if (w && Math.abs(w - main.options().width) > 2) { main.applyOptions({ width: w }); sub.applyOptions({ width: w }); } });
+  ro.observe(el);
+  st.cleanup = () => { ro.disconnect(); try { main.remove(); sub.remove(); } catch (e) { } };
 }
 
 // ================= 图表工作台 =================
@@ -1182,14 +1288,15 @@ function wbCtl() {
     <span class="grp"><span class="lab">模式</span>${btn("m", 0, !WB.cmp, "单只 K 线")}${btn("m", 1, WB.cmp, "多只对比")}</span>
     ${WB.cmp ? `<span class="grp"><span class="lab">对比</span>${ks.map(k => `<label><input type="checkbox" data-c="${esc(k)}" ${WB.cmpSet.has(k) ? "checked" : ""}> ${esc(k)}</label>`).join("")}</span>`
       : `<span class="grp"><span class="lab">股票</span><select id="wbt">${ks.map(k => `<option value="${esc(k)}" ${k === WB.t ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></span>`}
-    <span class="grp"><span class="lab">时间</span>${TFS.map(([k]) => btn("tf", k, k === WB.tf, k)).join("")}</span></div>
-    ${WB.cmp ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}${mgHtml()}`;
+    ${!WB.cmp && isMobile() ? "" : `<span class="grp"><span class="lab">时间</span>${TFS.map(([k]) => btn("tf", k, k === WB.tf, k)).join("")}</span>`}</div>
+    ${WB.cmp || isMobile() ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}${mgHtml()}`;
   mgBind();
 }
 
 function wbDraw() {
   const el = document.getElementById("wbchart");
   Plotly.purge(el); el.innerHTML = "";
+  if (!WB.cmp && isMobile() && CTX[WB.t]) { document.getElementById("wbnote").innerHTML = ""; lwMount(el, CTX[WB.t], { tf: WB.tf === "5Y" ? "全部" : WB.tf }); return; }
   try { WB.cmp ? wbCompare(el) : wbSingle(el); } catch (e) { console.error(e); el.innerHTML = `<p class="down">图表出错：${esc(e.message)}</p>`; }
 }
 
@@ -1688,7 +1795,7 @@ function socialChart(el, S) {
   if (!el || !window.Plotly) return;
   Plotly.newPlot(el, [{ x: S.hist.map(h => h.d), y: S.hist.map(h => Math.round(h.pct * 100)), type: "scatter", mode: "lines+markers", name: "看多占比", line: { color: "#4f46e5", width: 2 } }],
     { height: 200, margin: { l: 40, r: 10, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", yaxis: { range: [0, 100], ticksuffix: "%", gridcolor: "#eef2f7", fixedrange: true }, xaxis: { type: "date", showgrid: false, fixedrange: true },
-      shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: S.base * 100, y1: S.base * 100, line: { color: "#9ca3af", dash: "dot", width: 1 } }], showlegend: false }, { displaylogo: false, responsive: true });
+      shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: S.base * 100, y1: S.base * 100, line: { color: "#9ca3af", dash: "dot", width: 1 } }], showlegend: false }, { displaylogo: false, responsive: true, staticPlot: isMobile() });
 }
 
 function addSocial(card, r, newsSc, d) {
@@ -1829,7 +1936,7 @@ function render() {
           <div class="kv"><b>判断失效条件：</b>${[A.bullTrig ? "转多：" + A.bullTrig : "", A.bearTrig ? "转空：" + A.bearTrig : ""].filter(Boolean).map(esc).join("；") || "-"}</div>
           <div class="kv"><b>把握度：</b>${esc(A.confWhy.join("；"))}。</div>
           ${A.newsNote ? `<div class="kv down"><b>${esc(A.newsNote)}</b></div>` : ""}${A.newsGood ? `<div class="kv up">${esc(A.newsGood)}</div>` : ""}</div>
-        <div class="ptitle">证据与权重</div>${evidenceTable(A)}
+        <div class="ptitle">证据与权重</div><div class="scroll">${evidenceTable(A)}</div>
         <div class="kv"><b>股性：${esc(A.pers.type)}。</b>${esc(A.pers.desc)}${esc(A.pers.filt)}</div>
         <div style="margin:8px 0">${recent}</div></div><div class="side"></div></div>
         <div class="chart"></div>
@@ -1841,7 +1948,7 @@ function render() {
       CTX[r.ticker].sent = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T);
       CTX[r.ticker].soc = addSocial(stocks.lastElementChild, r, CTX[r.ticker].sent ? CTX[r.ticker].sent.SR.sc : null, d);
       const el = stocks.lastElementChild.querySelector(".chart");
-      if (window.Plotly) chart(el, d, I, r.cost, days); else el.innerHTML = '<p class="down">图表库加载失败（需要联网访问 cdn.plot.ly）。</p>';
+      if (isMobile()) lwMount(el, CTX[r.ticker]); else if (window.Plotly) chart(el, d, I, r.cost, days); else el.innerHTML = '<p class="down">图表库加载失败（需要联网访问 cdn.plot.ly）。</p>';
     } catch (e) {
       console.error(e);
       tiles.insertAdjacentHTML("beforeend", `<div class="tile"><span class="tk">${T}</span> <span class="down">分析出错：${esc(e.message)}</span></div>`);
