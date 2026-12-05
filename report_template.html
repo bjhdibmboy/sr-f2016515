@@ -1219,7 +1219,7 @@ function lwDraw(el, C, st) {
       let last = -99; for (let i = Math.max(1, n - 800); i < n; i++) if (g.f(i) && i - last >= 5) { last = i; mk.push({ time: T[i], position: g.tone === "bull" ? "belowBar" : "aboveBar", color: g.tone === "bull" ? up : dn, shape: "circle", size: 0.6 }); }
     }
   }
-  if (I && st.tog.has("CHAN") && C.chanSig) for (const x of C.chanSig) if (x.i >= n - 800) mk.push({ time: T[x.i], position: x.buy ? "belowBar" : "aboveBar", color: x.buy ? up : dn, shape: x.buy ? "arrowUp" : "arrowDown", text: ["", "一", "二", "三"][x.t] + (x.buy ? "买" : "卖") });
+  if (I && st.tog.has("CHAN") && C.chanSig) for (const x of C.chanSig.slice(-8)) mk.push({ time: T[x.i], position: x.buy ? "belowBar" : "aboveBar", color: x.buy ? up : dn, shape: x.buy ? "arrowUp" : "arrowDown", text: ["", "一", "二", "三"][x.t] + (x.buy ? "买" : "卖") });
   if (I && st.tog.has("CHAN") && C.chan) { const bx = C.chan.C.bis; const s = main.addLineSeries({ color: "#0f172a", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); const pts = []; bx.forEach((b, k) => { if (!k) pts.push({ time: T[b.sIdx], value: b.start }); pts.push({ time: T[b.eIdx], value: b.end }); }); s.setData(pts.filter((p, k, a) => !k || p.time > a[k - 1].time)); }
   mk.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0); candle.setMarkers(mk);
   // 副图
