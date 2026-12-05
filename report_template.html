@@ -114,6 +114,11 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC"
 .sgrid{display:grid;gap:16px;align-items:start}
 .pbar{position:relative;height:10px;border-radius:5px;background:#fecdd3;overflow:hidden;margin:8px 0 2px}.pb-b{position:absolute;left:0;top:0;bottom:0;background:#34d399}.pb-base{position:absolute;top:-2px;bottom:-2px;width:2px;background:#0f172a}
 section[hidden]{display:none!important}
+.rfb{font:inherit;font-size:13px;font-weight:700;padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;cursor:pointer}
+.rfb:hover{background:rgba(255,255,255,.1)}
+#toast{position:fixed;right:16px;bottom:16px;z-index:50;max-width:420px;background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px 36px 12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:14px}
+#toast[hidden]{display:none}#toast a{color:#a5b4fc}#toast .tx{position:absolute;right:10px;top:6px;color:#94a3b8;font-size:18px}
+#toast .down{color:#fda4af}
 .sec{font-size:15px;color:var(--mut);font-weight:700;margin:20px 2px 6px;letter-spacing:.02em}
 @media (min-width:1000px){.ovgrid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 @media (min-width:1100px){.sgrid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
@@ -124,7 +129,8 @@ section[hidden]{display:none!important}
 </head>
 <body>
 <header class="hd"><div class="hd-in"><div><h1>持仓 Dashboard</h1><div class="meta" id="meta"></div></div>
-<nav class="tabs" id="tabs"><a href="#ov" data-tab="ov">总览</a><a href="#st" data-tab="st">个股</a><a href="#wb" data-tab="wb">图表</a><a href="#ask" data-tab="ask">问 Claude</a><a href="#fw" data-tab="fw">方法</a></nav></div></header>
+<nav class="tabs" id="tabs"><a href="#ov" data-tab="ov">总览</a><a href="#st" data-tab="st">个股</a><a href="#wb" data-tab="wb">图表</a><a href="#ask" data-tab="ask">问 Claude</a><a href="#fw" data-tab="fw">方法</a></nav><button class="rfb" onclick="refreshNow()" title="让云端立即重新抓取行情和新闻">⟳ 立即更新</button></div></header>
+<div id="toast" hidden><div class="tb"></div><a href="#" class="tx" onclick="document.getElementById('toast').hidden=true;return false">×</a></div>
 <main class="wrap">
 <section data-sec="ov">
 <div id="demo"></div>
@@ -1509,7 +1515,11 @@ function searchSyms(q) {
   return out;
 }
 
-function setMsg(h) { MG.msg = h; const el = document.getElementById("mgmsg"); if (el) el.innerHTML = h; }
+function setMsg(h, toast = true) {
+  MG.msg = h; const el = document.getElementById("mgmsg"); if (el) el.innerHTML = h;
+  const ts = document.getElementById("toast"); if (!ts) return;
+  if (toast && h) { ts.querySelector(".tb").innerHTML = h; ts.hidden = false; } else ts.hidden = true;
+}
 function mgHtml() {
   const mine = Object.keys(CTX).filter(k => !CTX[k].mkt);
   return `<div class="wbbar" id="mg"><span class="grp"><span class="lab">我的股票</span>${mine.map(k => `<span class="tag neutral">${esc(k)} <a href="#" data-rm="${esc(k)}" title="从列表删除">✕</a></span>`).join("")}</span>
@@ -1555,7 +1565,7 @@ function confirmBox(t) {
 
 function mgTokenUi(t, add) {
   const repo = repoName();
-  setMsg(`<div class="panel" style="margin:6px 0"><b>第一次增删股票，需要一个只能改这个仓库的 GitHub 授权（token）</b>
+  setMsg(`<div class="panel" style="margin:6px 0"><b>第一次${add === "refresh" ? "手动更新" : "增删股票"}，需要一个只能改这个仓库的 GitHub 授权（token）</b>
     <ol style="margin:6px 0;padding-left:20px;font-size:14px">
     <li>打开 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → 新建 Fine-grained token</a></li>
     <li>Token name 随便填（如 stock），Expiration 选 1 年或自定义</li>
@@ -1563,12 +1573,12 @@ function mgTokenUi(t, add) {
     <li>Permissions → Repository permissions → <b>Contents</b> 选 <b>Read and write</b>（其它都不用动）</li>
     <li>点 Generate token，复制以 <code>github_pat_</code> 开头的字符串，粘贴到下面</li></ol>
     <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><input type="password" id="ghin" placeholder="github_pat_..." autocomplete="off" style="flex:1;min-width:220px;font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px">
-    <button id="ghsave" style="font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer">保存并${add ? "添加 " : "删除 "}${esc(t)}</button></div>
-    <div class="muted">token 只存在这台设备的浏览器里，只能改这一个仓库的文件。不用了可以在 GitHub 的同一页面删掉它。</div></div>`);
+    <button id="ghsave" style="font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer">保存并${add === "refresh" ? "立即更新" : (add ? "添加 " : "删除 ") + esc(t)}</button></div>
+    <div class="muted">token 只存在这台设备的浏览器里，只能改这一个仓库的文件。不用了可以在 GitHub 的同一页面删掉它。</div></div>`, false);
   document.getElementById("ghsave").onclick = () => {
     const v = document.getElementById("ghin").value.trim();
     if (!/^(github_pat_|ghp_)/.test(v)) { document.getElementById("ghin").style.borderColor = "var(--dn)"; return; }
-    lsSet(GH_LS, v); mgRun(t, add);
+    lsSet(GH_LS, v); add === "refresh" ? doRefresh() : mgRun(t, add);
   };
 }
 
@@ -1745,6 +1755,28 @@ function showTab() {
   requestAnimationFrame(() => document.querySelectorAll(`section[data-sec="${tab}"] .js-plotly-plot`).forEach(p => { if (p.offsetParent) try { Plotly.Plots.resize(p); } catch (e) { } }));
 }
 window.addEventListener("hashchange", showTab);
+
+// ================= 手动更新：改一下仓库里的 refresh.txt，推送会触发云端重新生成 =================
+function refreshNow() {
+  if (!lsGet(GH_LS)) { location.hash = "#wb"; setTimeout(() => mgTokenUi(null, "refresh"), 50); return; }
+  doRefresh();
+}
+function doRefresh() {
+  if (MG.busy) return; MG.busy = true;
+  setMsg("正在通知云端重新生成…");
+  MG.queue = MG.queue.then(async () => {
+    const repo = repoName(); if (!repo) throw new Error("本地打开的页面不能手动更新。");
+    const H = { Authorization: "Bearer " + lsGet(GH_LS), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    const url = `https://api.github.com/repos/${repo}/contents/refresh.txt`;
+    const g = await fetch(url + "?ref=main&t=" + Date.now(), { headers: H, cache: "no-store" });
+    let sha; if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw new Error(`读取失败（${g.status}）`);
+    const p = await fetch(url, { method: "PUT", headers: H, body: JSON.stringify({ message: "Manual refresh (from dashboard)", content: b64e(`last manual refresh: ${new Date().toISOString()}\n`), ...(sha ? { sha } : {}), branch: "main" }) });
+    if (!p.ok) throw new Error(`触发失败（${p.status}）${p.status === 401 ? "：token 无效或过期" : p.status === 403 || p.status === 404 ? "：token 没有这个仓库的写权限" : ""}`);
+    MG.pending.push("手动更新");
+    setMsg("已触发更新，云端正在重新抓行情和新闻，大约 3–4 分钟，完成后会提示你刷新。");
+    mgWatch((await p.json()).commit.sha);
+  }).catch(e => { setMsg(`<span class="down">${esc(e.message)}</span>`); if (/401|无效/.test(e.message)) lsSet(GH_LS, ""); }).finally(() => { MG.busy = false; });
+}
 
 function render() {
   if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
