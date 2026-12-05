@@ -979,9 +979,16 @@ const NEGATE = /\b(not|no|never|without|fails? to|didn't|doesn't|won't|isn't|are
 const sentRe = w => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
 const SPOS = SENT_POS.map(w => [w, sentRe(w)]), SNEG = SENT_NEG.map(w => [w, sentRe(w)]);
 
-function sentOf(title) {
+const SENT_FIX = [[/\b(fears?|worries|concerns?|selloff|sell-off)\s+(are|is|look|seem)?\s*(overblown|overdone|exaggerated|misplaced)/g, " reversal_pos "], [/\bwinners? of\b/g, " "], [/\brecords? (reveal|show)/g, " documents "], [/\bgrowth (etf|fund|index)/g, " fund "], [/\b(overblown|overdone|overreaction|priced in)\b/g, " reversal_pos "], [/\b(move|moves|moved|trade|trades|close|closes|edge|edges)\s+higher\b/g, " rises "], [/\b(move|moves|moved|trade|trades|close|closes|edge|edges)\s+lower\b/g, " falls "]];
+function sentOf(title, keys, src) {
   let t = String(title || "").replace(/\s+-\s+[^-]+$/, ""); // 去掉 " - 来源"
-  const tl = t.toLowerCase(); let pos = 0, neg = 0; const hits = [];
+  let tl = t.toLowerCase(); let pos = 0, neg = 0; const hits = [];
+  for (const [re, rp] of SENT_FIX) tl = tl.replace(re, rp);
+  // 公司自己发的新闻稿（来源就是公司）按中性处理
+  if (keys && src && keys.some(re => re.test(String(src).toLowerCase()))) return { s: 0, pos: 0, neg: 0, hits: ["公司新闻稿"] };
+  // 只在提到这家公司的分句里计分（避免"苹果涨、芯片股跌"这种主语错位）
+  if (/reversal_pos/.test(tl)) { pos++; hits.push("担忧被夸大"); tl = tl.replace(/reversal_pos/g, " "); }
+  if (keys) { const cl = tl.split(/[,;|]|\s(?:as|while|but|after|amid|and|even as|whereas)\s/); const mine = cl.filter(c => keys.some(re => re.test(c))); if (mine.length && mine.length < cl.length) tl = mine.join(" . "); }
   const scan = (L, sign) => { for (const [w, re] of L) { const m = re.exec(tl); if (!m) continue; const before = tl.slice(0, m.index + m[1].length); const flip = NEGATE.test(before); (sign > 0) !== flip ? pos++ : neg++; hits.push((flip ? "非" : "") + w); } };
   scan(SPOS, 1); scan(SNEG, -1);
   if (/\b(up|higher)\s+\d+(\.\d+)?%/i.test(tl)) { pos++; hits.push("涨x%"); }
@@ -997,13 +1004,14 @@ function newsRelevant(r) {
   const words = String(r.name || "").replace(/[,.()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w.toUpperCase()));
   const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"] };
   const keys = [tk, ...words.slice(0, 1), ...(alias[tk] || [])].map(w => w.toLowerCase()).filter(Boolean).map(k => new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`));
-  return nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; const tl = t.toLowerCase(); return keys.some(re => re.test(tl)); };
+  const f = nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; const tl = t.toLowerCase(); return keys.some(re => re.test(tl)); };
+  f.keys = keys; return f;
 }
 
 function newsSentiment(r, d) {
   const rel = newsRelevant(r), seen = new Set();
   const items = [...(r.newsHist || []), ...(r.news || [])].filter(nw => nw.date && rel(nw)).filter(nw => { const k = String(nw.title).split(" - ")[0].toLowerCase().slice(0, 80); if (seen.has(k)) return false; seen.add(k); return true; })
-    .map(nw => ({ ...nw, day: nw.date.slice(0, 10), ...sentOf(nw.title) }));
+    .map(nw => ({ ...nw, day: nw.date.slice(0, 10), ...sentOf(nw.title, rel.keys, nw.source) }));
   if (items.length < 15) return null;
   const days = [...new Set(items.map(x => x.day))].sort();
   const last = days[days.length - 1];
@@ -1051,7 +1059,7 @@ function sentHtml(S, R, T) {
   return `<div class="ptitle">新闻情绪 <span class="tag ${R.tone}">${R.sc > 0 ? "+" : ""}${R.sc} ${R.lab}</span></div>
     <div class="interp">${R.html}</div><div class="sentchart" data-t="${esc(T)}"></div>
     <details><summary>近 7 天最正面 / 最负面的标题</summary><div class="muted">正面</div><ul class="news">${S.topP.map(li).join("") || "<li class=\"muted\">无</li>"}</ul><div class="muted">负面</div><ul class="news">${S.topN.map(li).join("") || "<li class=\"muted\">无</li>"}</ul>
-    <p class="muted">算法：每条标题按金融情感词典（参考 Loughran-McDonald，做了标题场景的改写）数正负面词，处理"not/fails to"等否定，问句减半。正面得分 >0.2 记为正面，<-0.2 记为负面，其余中性。净情绪 = (正面 − 负面) ÷ 总条数 × 100。<b>局限</b>：只看标题不看正文，讽刺、复杂句会判错（大约每 4 条错 1 条）；新闻源是 Google News 近 8 周，同一事件多家转载会被重复计入。学术研究显示新闻情绪对大盘股的预测力很弱、而且大多当天就反映在股价里，所以这里不计入综合评分，只作为"市场在讲什么故事"的参考。</p></details>`;
+    <p class="muted">算法：每条标题按金融情感词典（参考 Loughran-McDonald，做了标题场景的改写）数正负面词，处理"not/fails to"等否定，问句减半。正面得分 >0.2 记为正面，<-0.2 记为负面，其余中性。净情绪 = (正面 − 负面) ÷ 总条数 × 100。<b>局限</b>：只看标题不看正文，讽刺、复杂句、一词多义、情绪词说的不是这家公司，都会判错（人工抽查最极端的标题，约每 3 条错 1 条；已针对抽查发现的问题做了修正）；新闻源是 Google News 近 8 周，同一事件多家转载会被重复计入。学术研究显示新闻情绪对大盘股的预测力很弱、而且大多当天就反映在股价里，所以这里不计入综合评分，只作为"市场在讲什么故事"的参考。</p></details>`;
 }
 
 function sentChart(el, S, d) {
