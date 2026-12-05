@@ -654,7 +654,7 @@ function tileHtml(T, p, chg, A, c) {
   const pos = Math.max(0, Math.min(100, (A.score + 100) / 2));
   return `<a class="tile ${toneOf(A.dir)}" href="#st/${T}"><div class="trow"><span class="tk">${T}</span><span class="px">${num(p)} ${pct(chg)}</span></div>
     <div><span class="badge ${toneOf(A.dir)}">${esc(A.label)}</span><span class="conf">把握 <span class="dots">${dots(A.conf)}</span></span></div>
-    <div class="meter"><i style="left:${pos}%"></i></div>
+    ${A.short ? "" : `<div class="meter"><i style="left:${pos}%"></i></div>`}
     <div class="one">${esc(A.one)}</div>${A.newsNote ? `<div class="one down">⚠ 新闻风险：${esc((A.newsRisk || []).join("、"))}</div>` : ""}${sparkSvg(c, A.dir === "bull" ? "#16a34a" : A.dir === "bear" ? "#dc2626" : "#d97706")}</a>`;
 }
 
@@ -797,7 +797,7 @@ function newsList(r) {
 function renderShort(r, d, T, tiles, stocks) {
   const n = d.c.length, i = n - 1, p = d.c[i], chg = (p / d.c[i - 1] - 1) * 100, first = d.c[0];
   const hi = Math.max(...d.h), lo = Math.min(...d.l);
-  const A = { dir: "neutral", conf: 1, score: 0, label: "新股，看基本面",
+  const A = { dir: "neutral", conf: 1, score: 0, short: true, label: "新股，看基本面",
     one: `上市仅 ${n} 个交易日，较首日收盘 ${P(p / first - 1)}。数据太短，技术指标不可靠，不做技术判断。` };
   tiles.insertAdjacentHTML("beforeend", tileHtml(T, p, chg, A, d.c));
   stocks.insertAdjacentHTML("beforeend", `<div class="stock" id="${T}"><h2>${T} <span class="muted">${num(p)} ${pct(chg)} · ${d.t[i]}</span></h2>
@@ -1625,7 +1625,7 @@ function mgWatch(sha) {
 
 // ================= 散户情绪（StockTwits：发帖人自己标注看多/看空） =================
 function socialAnalyze(r) {
-  const m = (r.stocktwits || []).filter(x => x.d).map(x => ({ ...x, t: Date.parse(x.d) })).sort((a, b) => a.t - b.t);
+  const m = [].concat(r.stocktwits || []).filter(x => x.d).map(x => ({ ...x, t: Date.parse(x.d) })).sort((a, b) => a.t - b.t);
   if (m.length < 20) return null;
   const tagged = m.filter(x => x.s === "Bullish" || x.s === "Bearish");
   if (tagged.length < 10) return null;
@@ -1633,7 +1633,7 @@ function socialAnalyze(r) {
   const pct = bull / tagged.length, hrs = Math.max(0.5, (m[m.length - 1].t - m[0].t) / 36e5), perDay = m.length / hrs * 24;
   const half = Math.floor(tagged.length / 2), early = tagged.slice(0, half), late = tagged.slice(half);
   const bp = a => a.length ? a.filter(x => x.s === "Bullish").length / a.length : null;
-  const hist = (r.socialHist || []).filter(h => h.bull + h.bear >= 10).map(h => ({ d: h.d, pct: h.bull / (h.bull + h.bear), perDay: h.n / Math.max(0.5, h.hrs) * 24 }));
+  const hist = [].concat(r.socialHist || []).filter(h => h.bull + h.bear >= 10).map(h => ({ d: h.d, pct: h.bull / (h.bull + h.bear), perDay: h.n / Math.max(0.5, h.hrs) * 24 }));
   const past = hist.slice(0, -1);
   const base = past.length >= 5 ? past.reduce((a, b) => a + b.pct, 0) / past.length : 0.65; // StockTwits 整体偏乐观，没有历史时用 65% 作基准
   const baseRate = past.length >= 5 ? past.reduce((a, b) => a + b.perDay, 0) / past.length : null;
@@ -1810,6 +1810,14 @@ function render() {
     }
   }
   try { const S = REPORT.market && REPORT.market.SPY; if (S && S.t && !CTX.SPY) { const d = clean(S); CTX.SPY = { d, I: indicators(d), mkt: true, r: { ticker: "SPY" }, news: [] }; } } catch (e) { console.error(e); }
+  // 手机卡片上补一行：散户情绪 + 缠论最近
+  for (const [k, C] of Object.entries(CTX)) {
+    if (C.mkt) continue; const tl = document.querySelector(`#tiles a[href="#st/${CSS.escape(k)}"]`); if (!tl) continue;
+    const cs = (C.chanSig || []).slice(-1)[0], n = C.d.c.length, bits = [];
+    if (C.soc) bits.push(`散户看多 ${C.soc.R.pctTxt}（${C.soc.R.lab}）`);
+    if (cs) bits.push(`缠论 ${["", "一", "二", "三"][cs.t]}${cs.buy ? "买" : "卖"} · ${n - 1 - cs.i === 0 ? "今天" : (n - 1 - cs.i) + " 天前"}`);
+    if (bits.length) tl.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:2px">${bits.join(" · ")}</div>`);
+  }
   try { document.getElementById("tbl").innerHTML = overviewTable(); document.getElementById("health").innerHTML = healthCard(); } catch (e) { console.error(e); }
   document.getElementById("stnav").innerHTML = Object.entries(CTX).filter(([k, C]) => !C.mkt).map(([k, C]) => `<a href="#st/${esc(k)}" data-t="${esc(k)}"><span class="dot ${C.A ? toneOf(C.A.dir) : "neutral"}"></span>${esc(k)} <small>${C.A ? esc(C.A.label.replace(" ⚠", "")) : "新股"}</small></a>`).join("");
   try { wbInit(); } catch (e) { console.error(e); }

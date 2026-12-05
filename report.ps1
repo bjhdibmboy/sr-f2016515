@@ -222,10 +222,10 @@ foreach ($r in $results) {
     $bull = @($m | Where-Object { $_.s -eq 'Bullish' }).Count; $bear = @($m | Where-Object { $_.s -eq 'Bearish' }).Count
     $ds = @($m | ForEach-Object { [datetime]::Parse($_.d).ToUniversalTime() } | Sort-Object)
     $snap = [pscustomobject]@{ d = $todayS; bull = $bull; bear = $bear; n = $m.Count; hrs = [math]::Round(($ds[-1] - $ds[0]).TotalHours, 1) }
-    $arr = @(@($hist[$r.ticker]) | Where-Object { $_ -and $_.d -ne $todayS }) + @($snap) | Select-Object -Last 180
+    $arr = @(@(@($hist[$r.ticker]) | Where-Object { $_ -and $_.d -ne $todayS }) + @($snap) | Select-Object -Last 180)
     $hist[$r.ticker] = $arr; $r.socialHist = $arr
 }
-try { New-Item -ItemType Directory -Force -Path (Split-Path $histFile) | Out-Null; $hist | ConvertTo-Json -Depth 5 | Set-Content $histFile -Encoding UTF8 } catch { Write-Host "  could not save social history" }
+try { New-Item -ItemType Directory -Force -Path (Split-Path $histFile) | Out-Null; ConvertTo-Json -InputObject $hist -Depth 5 | Set-Content $histFile -Encoding UTF8 } catch { Write-Host "  could not save social history" }
 
 $data = [ordered]@{ generated = (Get-Date).ToString('yyyy-MM-dd HH:mm'); days = $Days; demo = $false; repo = $env:GITHUB_REPOSITORY; benchmark = $bench; market = $market; tickers = @($results) }
 $json = $data | ConvertTo-Json -Depth 8 -Compress
