@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>持仓技术分析与新闻</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f8fafc;color:#111827;line-height:1.55}
+.wrap{max-width:1200px;margin:0 auto;padding:24px}
+h1{font-size:24px;margin:0 0 4px}h3{font-size:16px;margin:18px 0 8px}.muted{color:#6b7280;font-size:13px}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px;margin:12px 0}
+th,td{padding:7px 10px;border-bottom:1px solid #e5e7eb;text-align:right;white-space:nowrap}th{background:#f1f5f9;font-weight:600}
+td:first-child,th:first-child,td.l,th.l{text-align:left;white-space:normal}
+.up{color:#16a34a}.down{color:#dc2626}
+.card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px 20px;margin:24px 0}
+.card h2{margin:0 0 8px;font-size:20px}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;margin:2px 4px 2px 0}
+.bull{background:#dcfce7;color:#166534}.bear{background:#fee2e2;color:#991b1b}.neutral{background:#e5e7eb;color:#374151}
+ul.news{padding-left:18px;margin:8px 0}ul.news li{margin:4px 0;font-size:14px}a{color:#1d4ed8;text-decoration:none}
+nav a{margin-right:12px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin:8px 0}
+.cell{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:13px}
+.cell b{font-size:15px}.cell .k{color:#6b7280}
+.interp{background:#f8fafc;border-left:4px solid #6366f1;padding:10px 16px;border-radius:6px;font-size:14px}
+.interp p{margin:6px 0}.verdict{font-size:15px;font-weight:600}
+details{margin:8px 0}summary{cursor:pointer;font-weight:600;font-size:15px}
+.small td,.small th{font-size:13px;padding:5px 8px}
+.best{background:#eef2ff}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.glance{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin:12px 0}
+.gcard{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;border-top:6px solid #f59e0b}
+.gcard.tb{border-top-color:#16a34a}.gcard.tr{border-top-color:#dc2626}
+.ghead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ghead .tk{font-size:22px;font-weight:700}.ghead .px{font-size:15px}
+.action{display:inline-block;font-size:18px;font-weight:700;padding:4px 12px;border-radius:8px;margin:8px 0}
+.action.bull{background:#dcfce7;color:#166534}.action.bear{background:#fee2e2;color:#991b1b}.action.neutral{background:#fef3c7;color:#92400e}
+.gl{margin:5px 0;font-size:15px;line-height:1.5}.gl b{color:#374151}
+.mkt{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin:12px 0}
+.gauge{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,#b91c1c,#f97316,#eab308,#84cc16,#15803d);margin:10px 0 4px}
+.gauge .pin{position:absolute;top:-5px;width:4px;height:24px;background:#111827;border-radius:2px;transform:translateX(-2px)}
+.gscale{display:flex;justify-content:space-between;font-size:11px;color:#6b7280}
+.mscore{font-size:30px;font-weight:800}.mlabel{font-size:18px;font-weight:700;margin-left:8px}
+.bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}.bar .nm{width:7.5em;flex:none}.bar .trk{flex:1;height:8px;background:#e5e7eb;border-radius:4px;position:relative}.bar .fl{position:absolute;left:0;top:0;bottom:0;border-radius:4px}.bar .vl{width:2.5em;text-align:right;flex:none}
+h2.sec{font-size:18px;margin:22px 0 6px}
+@media (max-width:700px){
+  .wrap{padding:12px}
+  h1{font-size:20px}
+  .card{padding:12px;margin:16px 0}
+  .card h2{font-size:18px}
+  .glance{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr 1fr}
+  .cell{font-size:12px;padding:6px 8px}.cell b{font-size:13px}
+  th,td{padding:6px 6px;font-size:12px}
+  .interp{padding:8px 10px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>持仓技术分析</h1>
+<div class="muted" id="meta"></div>
+<div id="demo"></div>
+<div id="market"></div>
+<h2 class="sec">持仓一览</h2>
+<div id="glance" class="glance"></div>
+<div id="total"></div>
+<h2 class="sec">详细分析</h2>
+<nav id="nav"></nav>
+<div class="scroll"><table id="summary"><tr><th>代码</th><th>收盘</th><th>日涨跌</th><th>近1月</th><th>RSI</th><th>ADX</th><th>趋势</th><th>多/空信号</th><th>综合</th><th>浮动盈亏</th></tr></table></div>
+<div id="cards"></div>
+<p class="muted">说明：解读由规则自动生成，回测基于该股票自身历史日线（不含手续费、滑点和股息），历史表现不代表未来。仅供个人参考，不构成投资建议。</p>
+</div>
+<script>
+const REPORT = /*__DATA__*/null;
+
+// ================= 基础函数 =================
+const sma = (a, n) => { const o = new Array(a.length).fill(null); let s = 0, k = 0; for (let i = 0; i < a.length; i++) { s += a[i]; k++; if (k > n) { s -= a[i - n]; k--; } if (k === n) o[i] = s / n; } return o; };
+const ema = (a, n, alpha) => { const k = alpha ?? 2 / (n + 1); const o = []; let pv = null; for (let i = 0; i < a.length; i++) { const x = a[i]; if (x == null) { o.push(pv); continue; } pv = pv == null ? x : pv + k * (x - pv); o.push(pv); } return o; };
+const wilder = (a, n) => ema(a, n, 1 / n);
+const rollMax = (a, n) => a.map((_, i) => i < n - 1 ? null : Math.max(...a.slice(i - n + 1, i + 1)));
+const rollMin = (a, n) => a.map((_, i) => i < n - 1 ? null : Math.min(...a.slice(i - n + 1, i + 1)));
+const stdev = (a, n) => a.map((_, i) => { if (i < n - 1) return null; const w = a.slice(i - n + 1, i + 1); const m = w.reduce((s, x) => s + x, 0) / n; return Math.sqrt(w.reduce((s, x) => s + (x - m) ** 2, 0) / (n - 1)); });
+function rsiOf(c, n) {
+  const d = c.map((x, i) => i ? x - c[i - 1] : 0);
+  const g = wilder(d.map(x => Math.max(x, 0)), n), l = wilder(d.map(x => Math.max(-x, 0)), n);
+  return g.map((x, i) => i < n ? null : (l[i] === 0 ? 100 : 100 - 100 / (1 + x / l[i])));
+}
+
+// ================= 指标 =================
+function indicators(d) {
+  const { h, l, c, v } = d, n = c.length;
+  const I = { n };
+  I.ma5 = sma(c, 5); I.ma20 = sma(c, 20); I.ma50 = sma(c, 50); I.ma200 = sma(c, 200);
+  I.rsi = rsiOf(c, 14); I.rsi2 = rsiOf(c, 2);
+  const e12 = ema(c, 12), e26 = ema(c, 26);
+  I.macd = e12.map((x, i) => x - e26[i]); I.sig = ema(I.macd, 9); I.hist = I.macd.map((x, i) => x - I.sig[i]);
+  const sd = stdev(c, 20);
+  I.bbu = I.ma20.map((m, i) => m == null ? null : m + 2 * sd[i]);
+  I.bbl = I.ma20.map((m, i) => m == null ? null : m - 2 * sd[i]);
+  I.pctB = c.map((x, i) => I.bbu[i] == null ? null : (x - I.bbl[i]) / (I.bbu[i] - I.bbl[i]));
+  I.bw = I.ma20.map((m, i) => m == null ? null : (I.bbu[i] - I.bbl[i]) / m);
+  const tr = c.map((_, i) => i === 0 ? h[0] - l[0] : Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+  I.atr = wilder(tr, 14);
+  // ADX / DMI (14)
+  const pdm = h.map((x, i) => { if (!i) return 0; const up = x - h[i - 1], dn = l[i - 1] - l[i]; return up > dn && up > 0 ? up : 0; });
+  const mdm = l.map((x, i) => { if (!i) return 0; const up = h[i] - h[i - 1], dn = l[i - 1] - x; return dn > up && dn > 0 ? dn : 0; });
+  const sp = wilder(pdm, 14), sm = wilder(mdm, 14);
+  I.pdi = sp.map((x, i) => I.atr[i] ? 100 * x / I.atr[i] : 0); I.mdi = sm.map((x, i) => I.atr[i] ? 100 * x / I.atr[i] : 0);
+  const dx = I.pdi.map((p, i) => (p + I.mdi[i]) ? 100 * Math.abs(p - I.mdi[i]) / (p + I.mdi[i]) : 0);
+  I.adx = wilder(dx, 14).map((x, i) => i < 28 ? null : x);
+  // KDJ (9,3,3)
+  const hh9 = rollMax(h, 9), ll9 = rollMin(l, 9);
+  I.K = []; I.D = []; I.J = [];
+  for (let i = 0; i < n; i++) {
+    const rsv = hh9[i] == null || hh9[i] === ll9[i] ? 50 : (c[i] - ll9[i]) / (hh9[i] - ll9[i]) * 100;
+    const k = (i ? I.K[i - 1] : 50) * 2 / 3 + rsv / 3, dd = (i ? I.D[i - 1] : 50) * 2 / 3 + k / 3;
+    I.K.push(k); I.D.push(dd); I.J.push(3 * k - 2 * dd);
+  }
+  // CCI(20)
+  const tp = c.map((x, i) => (h[i] + l[i] + x) / 3), tpm = sma(tp, 20);
+  I.cci = tp.map((x, i) => { if (tpm[i] == null) return null; const w = tp.slice(i - 19, i + 1); const md = w.reduce((s, y) => s + Math.abs(y - tpm[i]), 0) / 20; return md ? (x - tpm[i]) / (0.015 * md) : 0; });
+  // MFI(14)
+  const mf = tp.map((x, i) => x * v[i]);
+  I.mfi = tp.map((x, i) => { if (i < 14) return null; let p = 0, q = 0; for (let j = i - 13; j <= i; j++) { if (tp[j] > tp[j - 1]) p += mf[j]; else if (tp[j] < tp[j - 1]) q += mf[j]; } return q === 0 ? 100 : 100 - 100 / (1 + p / q); });
+  // OBV
+  I.obv = []; for (let i = 0; i < n; i++) I.obv.push(i ? I.obv[i - 1] + (c[i] > c[i - 1] ? v[i] : c[i] < c[i - 1] ? -v[i] : 0) : 0);
+  I.obvma = sma(I.obv, 20);
+  // Supertrend (10, 3)
+  const atr10 = wilder(tr, 10);
+  I.st = []; I.stUp = [];
+  let fu = null, fl = null, up = true;
+  for (let i = 0; i < n; i++) {
+    const mid = (h[i] + l[i]) / 2, bu = mid + 3 * atr10[i], bl = mid - 3 * atr10[i];
+    if (i === 0) { fu = bu; fl = bl; } else {
+      fu = (bu < fu || c[i - 1] > fu) ? bu : fu;
+      fl = (bl > fl || c[i - 1] < fl) ? bl : fl;
+    }
+    if (up && c[i] < fl) up = false; else if (!up && c[i] > fu) up = true;
+    I.stUp.push(up); I.st.push(i < 10 ? null : (up ? fl : fu));
+  }
+  I.hi20 = rollMax(h, 20); I.lo20 = rollMin(l, 20);
+  I.hi252 = rollMax(h, Math.min(252, n)); I.lo252 = rollMin(l, Math.min(252, n));
+  I.volma = sma(v, 20);
+  return I;
+}
+
+// ================= 回测 =================
+const prev = (a, i, k = 1) => i - k >= 0 ? a[i - k] : null;
+
+function signalDefs(d, I) {
+  const c = d.c, l = d.l, v = d.v;
+  const cross = (a, b, i) => a[i] != null && b[i] != null && prev(a, i) != null && prev(b, i) != null && prev(a, i) <= prev(b, i) && a[i] > b[i];
+  return [
+    { id: "gc", name: "MA50 上穿 MA200（金叉）", tone: "bull", f: i => cross(I.ma50, I.ma200, i) },
+    { id: "dc", name: "MA50 下穿 MA200（死叉）", tone: "bear", f: i => cross(I.ma200, I.ma50, i) },
+    { id: "macdx", name: "MACD 金叉", tone: "bull", f: i => cross(I.macd, I.sig, i) },
+    { id: "macdx0", name: "MACD 零轴上方金叉", tone: "bull", f: i => cross(I.macd, I.sig, i) && I.macd[i] > 0 },
+    { id: "macdd", name: "MACD 死叉", tone: "bear", f: i => cross(I.sig, I.macd, i) },
+    { id: "rsi30", name: "RSI14 跌入 30 以下", tone: "bull", f: i => I.rsi[i] < 30 && prev(I.rsi, i) >= 30 },
+    { id: "rsi70", name: "RSI14 升入 70 以上", tone: "bear", f: i => I.rsi[i] > 70 && prev(I.rsi, i) <= 70 },
+    { id: "rsi2", name: "RSI(2)<10 且在 MA200 上方（强势回调）", tone: "bull", f: i => I.rsi2[i] < 10 && I.ma200[i] != null && c[i] > I.ma200[i] },
+    { id: "bbl", name: "收盘跌破布林下轨", tone: "bull", f: i => I.bbl[i] != null && I.bbl[i - 1] != null && c[i] < I.bbl[i] && c[i - 1] >= I.bbl[i - 1] },
+    { id: "bbu", name: "收盘突破布林上轨", tone: "bear", f: i => I.bbu[i] != null && I.bbu[i - 1] != null && c[i] > I.bbu[i] && c[i - 1] <= I.bbu[i - 1] },
+    { id: "kdj", name: "KDJ 低位金叉（K<25）", tone: "bull", f: i => cross(I.K, I.D, i) && I.K[i] < 25 },
+    { id: "stu", name: "Supertrend 翻多", tone: "bull", f: i => i > 10 && I.stUp[i] && !I.stUp[i - 1] },
+    { id: "std", name: "Supertrend 翻空", tone: "bear", f: i => i > 10 && !I.stUp[i] && I.stUp[i - 1] },
+    { id: "adx", name: "ADX 升破 25 且 +DI>-DI（趋势启动）", tone: "bull", f: i => I.adx[i] > 25 && prev(I.adx, i) <= 25 && I.pdi[i] > I.mdi[i] },
+    { id: "pb50", name: "上升趋势中回踩 MA50", tone: "bull", f: i => I.ma200[i] != null && I.ma50[i] > I.ma200[i] && l[i] <= I.ma50[i] && c[i] > I.ma50[i] },
+    { id: "brk", name: "放量突破 20 日新高", tone: "bull", f: i => I.hi20[i - 1] != null && c[i] > I.hi20[i - 1] && I.volma[i] && v[i] > 1.5 * I.volma[i] },
+    { id: "mfi20", name: "MFI 跌入 20 以下", tone: "bull", f: i => I.mfi[i] != null && I.mfi[i] < 20 && prev(I.mfi, i) >= 20 },
+    { id: "cci", name: "CCI 从 -100 下方回升", tone: "bull", f: i => I.cci[i] > -100 && prev(I.cci, i) != null && prev(I.cci, i) <= -100 },
+  ];
+}
+
+function eventStudy(d, I, defs, horizons = [10, 20, 60], cooldown = 5) {
+  const c = d.c, n = c.length, start = Math.min(200, n - 1);
+  const fwd = h => c.map((x, i) => i + h < n ? c[i + h] / x - 1 : null);
+  const F = Object.fromEntries(horizons.map(h => [h, fwd(h)]));
+  const stat = idx => {
+    const o = { n: idx.length };
+    for (const h of horizons) {
+      const r = idx.map(i => F[h][i]).filter(x => x != null);
+      o["avg" + h] = r.length ? r.reduce((s, x) => s + x, 0) / r.length : null;
+      o["win" + h] = r.length ? r.filter(x => x > 0).length / r.length : null;
+    }
+    return o;
+  };
+  const all = []; for (let i = start; i < n; i++) all.push(i);
+  const base = stat(all);
+  const rows = defs.map(s => {
+    const idx = []; let last = -1e9;
+    for (let i = Math.max(start, 1); i < n; i++) { let hit = false; try { hit = !!s.f(i); } catch (e) {} if (hit && i - last >= cooldown) { idx.push(i); last = i; } }
+    const st = stat(idx);
+    return { ...s, ...st, lastIdx: idx.length ? idx[idx.length - 1] : null, edge20: st.avg20 == null || base.avg20 == null ? null : st.avg20 - base.avg20 };
+  });
+  return { base, rows, years: (n - start) / 252 };
+}
+
+function strategies(d, I) {
+  const c = d.c, n = c.length;
+  const S = [
+    { name: "买入持有", pos: () => 1 },
+    { name: "收盘在 MA200 上方才持有", pos: i => I.ma200[i] != null && c[i] > I.ma200[i] ? 1 : 0 },
+    { name: "MA50 在 MA200 上方才持有", pos: i => I.ma200[i] != null && I.ma50[i] > I.ma200[i] ? 1 : 0 },
+    { name: "MACD 在信号线上方才持有", pos: i => I.macd[i] > I.sig[i] ? 1 : 0 },
+    { name: "Supertrend 多头才持有", pos: i => I.stUp[i] ? 1 : 0 },
+    { name: "ADX>20 且 +DI>-DI 才持有", pos: i => I.adx[i] > 20 && I.pdi[i] > I.mdi[i] ? 1 : 0 },
+    { name: "RSI(2) 回调买入（MA200 上方 RSI2<10 买，收盘上穿 MA5 卖）", stateful: true,
+      pos: (i, p) => p ? (c[i] > I.ma5[i] ? 0 : 1) : (I.ma200[i] != null && c[i] > I.ma200[i] && I.rsi2[i] < 10 ? 1 : 0) },
+    { name: "唐奇安突破（破 20 日高买，破 10 日低卖）", stateful: true,
+      pos: (i, p) => { const hi = Math.max(...d.h.slice(i - 20, i)), lo = Math.min(...d.l.slice(i - 10, i)); return p ? (c[i] < lo ? 0 : 1) : (c[i] > hi ? 1 : 0); } },
+  ];
+  const start = Math.min(200, n - 2);
+  return S.map(s => {
+    let eq = 1, peak = 1, mdd = 0, p = 0, inMkt = 0, trades = 0; const rets = [];
+    for (let i = start; i < n - 1; i++) {
+      const np = s.stateful ? s.pos(i, p) : s.pos(i);
+      if (np && !p) trades++;
+      p = np;
+      const r = p ? c[i + 1] / c[i] - 1 : 0;
+      rets.push(r); eq *= 1 + r; inMkt += p;
+      peak = Math.max(peak, eq); mdd = Math.min(mdd, eq / peak - 1);
+    }
+    const yrs = rets.length / 252, m = rets.reduce((a, b) => a + b, 0) / rets.length;
+    const sdv = Math.sqrt(rets.reduce((a, b) => a + (b - m) ** 2, 0) / rets.length);
+    const curPos = s.stateful ? s.pos(n - 1, p) : s.pos(n - 1);
+    return { name: s.name, total: eq - 1, cagr: eq ** (1 / yrs) - 1, mdd, sharpe: sdv ? m / sdv * Math.sqrt(252) : 0, expo: inMkt / rets.length, trades, curPos };
+  });
+}
+
+// ================= 解读 =================
+const f1 = x => x == null ? "-" : x.toFixed(1), f0 = x => x == null ? "-" : x.toFixed(0), f2 = x => x == null ? "-" : x.toFixed(2);
+const P = x => x == null || !isFinite(x) ? "-" : `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
+
+function divergence(d, I) {
+  const n = I.n, c = d.c, i = n - 1;
+  if (n < 80) return null;
+  const rec = [...Array(15).keys()].map(k => i - k), old = [...Array(45).keys()].map(k => i - 15 - k);
+  const arg = (ids, f) => ids.reduce((b, k) => f(c[k], c[b]) ? k : b, ids[0]);
+  const rh = arg(rec, (a, b) => a > b), oh = arg(old, (a, b) => a > b), rl = arg(rec, (a, b) => a < b), ol = arg(old, (a, b) => a < b);
+  if (c[rh] > c[oh] && I.rsi[rh] < I.rsi[oh] - 3 && I.macd[rh] < I.macd[oh]) return { type: "bear", text: `顶背离：近 15 日股价创出 ${f2(c[rh])} 的新高，但 RSI（${f0(I.rsi[rh])}，前高时 ${f0(I.rsi[oh])}）和 MACD 都没跟上，上涨动能在减弱。` };
+  if (c[rl] < c[ol] && I.rsi[rl] > I.rsi[ol] + 3 && I.macd[rl] > I.macd[ol]) return { type: "bull", text: `底背离：近 15 日股价跌到 ${f2(c[rl])} 的新低，但 RSI（${f0(I.rsi[rl])}，前低时 ${f0(I.rsi[ol])}）和 MACD 没有创新低，下跌动能在减弱。` };
+  return null;
+}
+
+function percentileRank(arr, x, look = 252) {
+  const w = arr.slice(-look).filter(y => y != null);
+  return w.length ? w.filter(y => y <= x).length / w.length : null;
+}
+
+function interpret(d, I, ES, ST, bench) {
+  const i = I.n - 1, c = d.c, p = c[i];
+  let score = 0; const paras = [];
+  const add = (k, s) => paras.push(`<p><b>${k}：</b>${s}</p>`);
+
+  // 趋势
+  const ma = [I.ma20[i], I.ma50[i], I.ma200[i]];
+  let trend;
+  if (ma[2] != null && p > ma[0] && ma[0] > ma[1] && ma[1] > ma[2]) { trend = "均线多头排列（价格 > MA20 > MA50 > MA200），中长期上升趋势完好"; score += 2; }
+  else if (ma[2] != null && p < ma[0] && ma[0] < ma[1] && ma[1] < ma[2]) { trend = "均线空头排列（价格 < MA20 < MA50 < MA200），处于下降趋势"; score -= 2; }
+  else if (ma[2] != null && p > ma[2]) { trend = `价格在 MA200（${f2(ma[2])}）上方，长期趋势向上，但短中期均线交织，属于上升趋势中的调整或震荡`; score += 1; }
+  else if (ma[2] != null) { trend = `价格在 MA200（${f2(ma[2])}）下方，长期趋势偏弱`; score -= 1; }
+  else trend = "历史数据不足 200 天，无法判断长期趋势";
+  const adx = I.adx[i], adxUp = adx > prev(I.adx, i, 5);
+  const adxTxt = adx == null ? "ADX 数据不足" : adx < 20 ? `ADX ${f0(adx)}，趋势强度弱，市场偏震荡，均线类信号容易反复` : adx < 25 ? `ADX ${f0(adx)}，趋势正在形成但还不强` : adx < 40 ? `ADX ${f0(adx)}，趋势已成立${adxUp ? "且仍在增强" : "，但强度开始回落"}` : `ADX ${f0(adx)}，趋势非常强${adxUp ? "" : "，开始回落时往往意味着行情进入休整"}`;
+  const di = I.pdi[i] > I.mdi[i] ? `+DI（${f0(I.pdi[i])}）在 -DI（${f0(I.mdi[i])}）上方，多方占优` : `-DI（${f0(I.mdi[i])}）在 +DI（${f0(I.pdi[i])}）上方，空方占优`;
+  score += I.pdi[i] > I.mdi[i] ? 1 : -1;
+  let stDays = 0; while (i - stDays > 0 && I.stUp[i - stDays] === I.stUp[i]) stDays++;
+  const stTxt = `Supertrend 为${I.stUp[i] ? "多头" : "空头"}（已持续 ${stDays} 个交易日），其轨道线 ${f2(I.st[i])} 可作为${I.stUp[i] ? "趋势止损/支撑参考" : "压力参考"}`;
+  score += I.stUp[i] ? 1 : -1;
+  add("趋势", `${trend}。${adxTxt}；${di}。${stTxt}。`);
+
+  // 动量
+  const rsi = I.rsi[i], rsi5 = prev(I.rsi, i, 5);
+  let rsiTxt = rsi >= 70 ? `RSI ${f0(rsi)} 进入超买区。强趋势里超买可以持续很久，单独看不是卖出理由，更适合当作不追高的提醒` : rsi <= 30 ? `RSI ${f0(rsi)} 进入超卖区，短线有反弹需求，但下降趋势中超卖也可能继续超卖` : rsi >= 50 ? `RSI ${f0(rsi)}，处于偏强的中性区` : `RSI ${f0(rsi)}，处于偏弱的中性区`;
+  rsiTxt += `，较 5 日前${rsi > rsi5 ? "上升" : "下降"}（${f0(rsi5)} → ${f0(rsi)}）`;
+  score += rsi >= 50 ? 0.5 : -0.5;
+  const h = I.hist[i], h3 = prev(I.hist, i, 3);
+  const macdTxt = `MACD ${I.macd[i] > 0 ? "在零轴上方" : "在零轴下方"}，${I.macd[i] > I.sig[i] ? "位于信号线上方" : "位于信号线下方"}，柱状图${Math.abs(h) > Math.abs(h3) ? "在放大" : "在收缩"}${h > 0 && Math.abs(h) < Math.abs(h3) ? "（多头动能减弱，留意死叉）" : h < 0 && Math.abs(h) < Math.abs(h3) ? "（空头动能减弱，留意金叉）" : ""}`;
+  score += I.macd[i] > I.sig[i] ? 1 : -1;
+  const kdjTxt = `KDJ 为 K ${f0(I.K[i])} / D ${f0(I.D[i])} / J ${f0(I.J[i])}${I.J[i] > 100 ? "，J 值过高，短线偏热" : I.J[i] < 0 ? "，J 值为负，短线超卖" : ""}`;
+  const rsi2Txt = I.rsi2[i] < 10 ? `；RSI(2) 仅 ${f0(I.rsi2[i])}，属于短线急跌${I.ma200[i] != null && p > I.ma200[i] ? "，且在 MA200 上方，是强势股常见的回调买点形态（见下方回测）" : ""}` : I.rsi2[i] > 90 ? `；RSI(2) 高达 ${f0(I.rsi2[i])}，短线连续上涨` : "";
+  const dv = divergence(d, I);
+  if (dv) score += dv.type === "bull" ? 1 : -1;
+  add("动量", `${rsiTxt}。${macdTxt}。${kdjTxt}${rsi2Txt}。${dv ? `<br><span class="${dv.type === "bull" ? "up" : "down"}">${dv.text}</span>` : ""}`);
+
+  // 量能
+  const obvUp = I.obv[i] > I.obvma[i], mfi = I.mfi[i];
+  const volRatio = I.volma[i] ? d.v[i] / I.volma[i] : null;
+  let volTxt = `OBV ${obvUp ? "在其 20 日均线上方，资金净流入" : "在其 20 日均线下方，资金净流出"}；MFI ${f0(mfi)}${mfi > 80 ? "（资金面过热）" : mfi < 20 ? "（资金面超卖）" : ""}；最新成交量是 20 日均量的 ${f1(volRatio)} 倍`;
+  const c20 = p / c[i - 20] - 1, obv20 = I.obv[i] - I.obv[i - 20];
+  if (c20 > 0.03 && obv20 < 0) volTxt += "。注意：近 20 日价格上涨但 OBV 下降，量价背离，上涨缺乏成交量配合";
+  else if (c20 < -0.03 && obv20 > 0) volTxt += "。近 20 日价格下跌但 OBV 上升，可能有资金在低位承接";
+  score += obvUp ? 0.5 : -0.5;
+  add("量能", volTxt + "。");
+
+  // 波动
+  const atrPct = I.atr[i] / p, bwRank = percentileRank(I.bw, I.bw[i]);
+  let volaTxt = `ATR(14) 为 ${f2(I.atr[i])}，约占股价 ${(atrPct * 100).toFixed(1)}%，可以理解为正常一天的波动幅度；布林带宽处于过去一年的 ${f0(bwRank * 100)}% 分位`;
+  if (bwRank != null && bwRank < 0.2) volaTxt += "，带宽收窄（挤压），通常预示接下来会有一段方向性较强的行情，方向要看突破";
+  else if (bwRank != null && bwRank > 0.8) volaTxt += "，波动处于高位";
+  volaTxt += `；%B = ${f2(I.pctB[i])}（大于 1 在上轨外，小于 0 在下轨外）`;
+  add("波动", volaTxt + "。");
+
+  // 关键价位
+  const hi = I.hi252[i], lo = I.lo252[i];
+  const lvls = [["MA20", I.ma20[i]], ["MA50", I.ma50[i]], ["MA200", I.ma200[i]], ["布林下轨", I.bbl[i]], ["布林上轨", I.bbu[i]], ["Supertrend", I.st[i]], ["20日低点", I.lo20[i]], ["20日高点", I.hi20[i]], ["52周高点", hi]].filter(x => x[1] != null);
+  const sup = lvls.filter(x => x[1] < p).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const res = lvls.filter(x => x[1] > p).sort((a, b) => a[1] - b[1]).slice(0, 3);
+  const lv = a => a.length ? a.map(x => `${x[0]} ${f2(x[1])}（${P(x[1] / p - 1)}）`).join("、") : "无";
+  add("关键价位", `距 52 周高点 ${f2(hi)} ${P(p / hi - 1)}，距 52 周低点 ${f2(lo)} ${P(p / lo - 1)}。下方支撑：${lv(sup)}。上方压力：${lv(res)}。`);
+
+  // 相对强弱
+  if (bench && bench.c.length > 130) {
+    const bc = bench.c, bl = bc.length - 1, rs = k => (p / c[i - k] - 1) - (bc[bl] / bc[bl - k] - 1);
+    const r3 = rs(63), r6 = rs(126);
+    add(`相对 ${esc(bench.ticker)}`, `近 3 个月${r3 >= 0 ? "跑赢" : "跑输"} ${esc(bench.ticker)} ${(Math.abs(r3) * 100).toFixed(1)} 个百分点，近 6 个月${r6 >= 0 ? "跑赢" : "跑输"} ${(Math.abs(r6) * 100).toFixed(1)} 个百分点。${r3 >= 0 && r6 >= 0 ? "相对强势，属于领涨的一类" : r3 < 0 && r6 < 0 ? "相对弱势，资金更偏好其他股票" : "相对强弱正在切换"}。`);
+    score += r3 >= 0 ? 0.5 : -0.5;
+  }
+
+  // 历史验证
+  const recent = ES.rows.filter(s => s.lastIdx != null && i - s.lastIdx <= 10).sort((a, b) => b.lastIdx - a.lastIdx);
+  let hv = recent.length ? recent.map(s => {
+    const ago = i - s.lastIdx;
+    const rel = s.n < 8 ? "样本太少，参考价值有限" : s.edge20 == null ? "" : s.tone === "bull"
+      ? (s.edge20 > 0.01 && s.win20 > ES.base.win20 ? "历史上对这只股票有效" : s.edge20 < -0.005 && s.win20 <= ES.base.win20 ? "历史上对这只股票反而偏负面，不要单独依赖" : "历史上效果和随便哪天买差不多")
+      : (s.edge20 < -0.01 ? "历史上之后确实偏弱，值得重视" : s.edge20 > 0.005 ? "历史上之后反而继续上涨，看空意义不大" : "历史上之后表现和平常差不多");
+    return `${ago === 0 ? "今天" : ago + " 个交易日前"}出现「${s.name}」：过去 ${ES.years.toFixed(0)} 年出现 ${s.n} 次，之后 20 日平均 ${P(s.avg20)}、上涨概率 ${s.win20 == null ? "-" : (s.win20 * 100).toFixed(0) + "%"}（任意一天买入持有 20 日平均 ${P(ES.base.avg20)}、上涨概率 ${(ES.base.win20 * 100).toFixed(0)}%），${rel}。`;
+  }).join("<br>") : "最近 10 个交易日没有触发回测表中的信号。";
+  const ranked = ST.filter(s => s.name !== "买入持有").sort((a, b) => b.sharpe - a.sharpe);
+  const bh = ST.find(s => s.name === "买入持有"), best = ranked[0];
+  hv += `<br>策略回测中，风险调整后表现最好的是「${best.name}」（夏普 ${f2(best.sharpe)}，最大回撤 ${P(best.mdd)}；买入持有夏普 ${f2(bh.sharpe)}，最大回撤 ${P(bh.mdd)}），这个策略当前状态：<b>${best.curPos ? "持有" : "空仓观望"}</b>。`;
+  add("历史验证", hv);
+
+  // 综合
+  const verdict = score >= 4 ? ["技术面整体偏多", "bull"] : score >= 1.5 ? ["技术面温和偏多", "bull"] : score > -1.5 ? ["技术面中性，多空信号互相抵消", "neutral"] : score > -4 ? ["技术面温和偏空", "bear"] : ["技术面整体偏空", "bear"];
+  let advice;
+  if (verdict[1] === "bull" && rsi >= 70) advice = "趋势向好但短线已经偏热，更适合等回调到支撑位附近再考虑加仓，而不是追高。";
+  else if (verdict[1] === "bull") advice = "趋势和动能方向一致，持有者可以把下方第一个支撑位或 Supertrend 线作为风控参考。";
+  else if (verdict[1] === "bear" && rsi <= 30) advice = "趋势偏弱但短线已超卖，可能先有技术性反弹；反弹到上方压力位附近能否站稳是关键。";
+  else if (verdict[1] === "bear") advice = "趋势和动能都偏弱，持有者需要留意下方支撑是否失守，跌破后风险会加大。";
+  else advice = "方向不明确时，关注价格能否放量突破上方压力或跌破下方支撑，来确认下一段方向。";
+  paras.unshift(`<p class="verdict ${verdict[1] === "bull" ? "up" : verdict[1] === "bear" ? "down" : ""}">${verdict[0]}（综合评分 ${score >= 0 ? "+" : ""}${score.toFixed(1)}，范围约 -8 到 +8）</p><p>${advice}</p>`);
+  return { html: paras.join(""), verdict, score };
+}
+
+// ================= 支撑压力 =================
+function levels(d, I) {
+  const i = I.n - 1, p = d.c[i];
+  const L = [["MA20", I.ma20[i]], ["MA50", I.ma50[i]], ["MA200", I.ma200[i]], ["布林下轨", I.bbl[i]], ["布林上轨", I.bbu[i]], ["Supertrend", I.st[i]], ["20日低点", I.lo20[i]], ["20日高点", I.hi20[i]], ["52周高点", I.hi252[i]], ["52周低点", I.lo252[i]]].filter(x => x[1] != null);
+  // 合并相距 1.5% 以内的价位
+  const merge = arr => { const o = []; for (const x of arr) { const g = o.find(y => Math.abs(y[1] / x[1] - 1) < 0.015); if (g) g[0] += "/" + x[0]; else o.push([x[0], x[1]]); } return o; };
+  return {
+    sup: merge(L.filter(x => x[1] < p * 0.998).sort((a, b) => b[1] - a[1])),
+    res: merge(L.filter(x => x[1] > p * 1.002).sort((a, b) => a[1] - b[1])),
+  };
+}
+
+// ================= 市场情绪 =================
+function marketSentiment(M) {
+  if (!M) return null;
+  const S = {}; for (const k of ["SPY", "^VIX", "TLT", "HYG", "IEF"]) if (M[k] && M[k].t) S[k] = clean(M[k]);
+  if (!S.SPY) return null;
+  const byDate = s => Object.fromEntries(s.t.map((t, i) => [t, s.c[i]]));
+  const dates = S.SPY.t, spy = S.SPY.c, n = dates.length;
+  const get = k => { if (!S[k]) return null; const m = byDate(S[k]); let last = null; return dates.map(t => (last = m[t] ?? last)); };
+  const vix = get("^VIX"), tlt = get("TLT"), hyg = get("HYG"), ief = get("IEF");
+  const ret = (a, k) => a.map((x, i) => i >= k && x != null && a[i - k] != null ? x / a[i - k] - 1 : null);
+  const ma125 = sma(spy, 125);
+  const series = [];
+  series.push({ name: "大盘动量", desc: "标普500 相对 125 日均线", v: spy.map((x, i) => ma125[i] == null ? null : x / ma125[i] - 1) });
+  series.push({ name: "上涨强度", desc: "标普500 近 20 日涨幅", v: ret(spy, 20) });
+  if (vix) { const vm = sma(vix.map(x => x ?? 0), 50); series.push({ name: "波动率 VIX", desc: "VIX 相对 50 日均值，越高越恐惧", v: vix.map((x, i) => vm[i] == null || x == null ? null : -(x / vm[i] - 1)) }); }
+  if (tlt) { const a = ret(spy, 20), b = ret(tlt, 20); series.push({ name: "避险需求", desc: "股票相对国债的 20 日表现", v: a.map((x, i) => x == null || b[i] == null ? null : x - b[i]) }); }
+  if (hyg && ief) { const a = ret(hyg, 20), b = ret(ief, 20); series.push({ name: "垃圾债需求", desc: "高收益债相对中期国债的 20 日表现", v: a.map((x, i) => x == null || b[i] == null ? null : x - b[i]) }); }
+  for (const s of series) { const x = s.v[n - 1]; s.score = x == null ? null : Math.round(100 * percentileRank(s.v, x, 252)); }
+  const valid = series.filter(s => s.score != null);
+  const score = Math.round(valid.reduce((a, s) => a + s.score, 0) / valid.length);
+  const ma200 = sma(spy, 200), p = spy[n - 1];
+  return { score, series: valid, spyAbove200: ma200[n - 1] != null && p > ma200[n - 1], spyVs200: ma200[n - 1] ? p / ma200[n - 1] - 1 : null, vixNow: vix ? vix[n - 1] : null, cnn: M.cnn || null };
+}
+const moodLabel = s => s < 25 ? ["极度恐惧", "#b91c1c"] : s < 45 ? ["恐惧", "#ea580c"] : s <= 55 ? ["中性", "#ca8a04"] : s <= 75 ? ["贪婪", "#65a30d"] : ["极度贪婪", "#15803d"];
+const cnnRating = r => ({ "extreme fear": "极度恐惧", "fear": "恐惧", "neutral": "中性", "greed": "贪婪", "extreme greed": "极度贪婪" }[String(r || "").toLowerCase()] || r);
+
+function marketHtml(ms) {
+  if (!ms) return '<div class="mkt muted">市场情绪数据获取失败。</div>';
+  const [lab, col] = moodLabel(ms.score);
+  const one = ms.score < 25 ? "市场极度恐慌，往往是中长期较好的布局时机，但短线可能继续急跌，适合分批而不是一次性抄底。"
+    : ms.score < 45 ? "市场偏谨慎，资金在避险。好股票的超卖信号此时更可靠，不必恐慌卖出。"
+    : ms.score <= 55 ? "市场情绪中性，个股走势主要看自身趋势。"
+    : ms.score <= 75 ? "市场偏乐观，趋势向上，持有为主，但不宜追高。"
+    : "市场过度乐观，历史上这种时候容易出现回调，宜控制仓位、不追高。";
+  const trend = ms.spyVs200 == null ? "" : `标普500 ${ms.spyAbove200 ? "在" : "跌破"} 200 日均线${ms.spyAbove200 ? "上方" : ""}（${P(ms.spyVs200)}），大盘长期趋势${ms.spyAbove200 ? "向上" : "转弱"}。`;
+  const bars = ms.series.map(s => { const [, c] = moodLabel(s.score); return `<div class="bar" title="${esc(s.desc)}"><span class="nm">${esc(s.name)}</span><span class="trk"><span class="fl" style="width:${s.score}%;background:${c}"></span></span><span class="vl">${s.score}</span></div>`; }).join("");
+  const cnn = ms.cnn && isFinite(ms.cnn.score) ? `<div class="muted">CNN 恐惧与贪婪指数：<b>${Math.round(ms.cnn.score)}</b>（${esc(cnnRating(ms.cnn.rating))}），一周前 ${Math.round(ms.cnn.prev_week)}，一个月前 ${Math.round(ms.cnn.prev_month)}</div>` : "";
+  return `<div class="mkt"><div><b>市场情绪</b> <span class="muted">0 = 极度恐惧，100 = 极度贪婪</span></div>
+    <div><span class="mscore" style="color:${col}">${ms.score}</span><span class="mlabel" style="color:${col}">${lab}</span>${ms.vixNow ? `<span class="muted" style="margin-left:10px">VIX ${f1(ms.vixNow)}</span>` : ""}</div>
+    <div class="gauge"><span class="pin" style="left:${ms.score}%"></span></div><div class="gscale"><span>极度恐惧</span><span>恐惧</span><span>中性</span><span>贪婪</span><span>极度贪婪</span></div>
+    <p class="gl">${one}${trend}</p>${cnn}
+    <details><summary>情绪分项</summary>${bars}<p class="muted">每项是今天的数值在过去一年中的百分位（0–100），总分为各项平均。</p></details></div>`;
+}
+
+// ================= 一句话结论 =================
+function glance(d, I, ES, ms) {
+  const i = I.n - 1, c = d.c, p = c[i];
+  const ma20 = I.ma20[i], ma50 = I.ma50[i], ma200 = I.ma200[i], rsi = I.rsi[i];
+  const has200 = ma200 != null;
+  const longUp = has200 && p > ma200 && ma50 > ma200, longDown = has200 && p < ma200 && ma50 < ma200;
+  const shortUp = I.stUp[i] || (I.macd[i] > I.sig[i] && p > ma20);
+  const oversold = rsi < 35 || I.pctB[i] < 0.05, overbought = rsi > 70 || I.pctB[i] > 1;
+  const choppy = I.adx[i] != null && I.adx[i] < 20;
+  const { sup, res } = levels(d, I);
+  const s1 = sup[0], s2 = sup[1] || sup[0], r1 = res[0], r2 = res[1] || res[0];
+  const lvl = x => x ? f2(x[1]) : "-";
+  const row = id => ES.rows.find(r => r.id === id);
+  const dipWorks = ["bbl", "rsi30", "rsi2"].some(k => { const r = row(k); return r && r.n >= 8 && r.edge20 > 0.005; });
+  const dv = divergence(d, I);
+
+  // 状态
+  let state, tone;
+  if (longUp && I.stUp[i]) { state = "上升趋势，走势健康"; tone = "bull"; }
+  else if (longUp) { state = "上升趋势中的回调"; tone = "bull"; }
+  else if (longDown && shortUp) { state = "下跌趋势中的反弹"; tone = "neutral"; }
+  else if (longDown) { state = "下跌趋势，尚未止跌"; tone = "bear"; }
+  else if (has200 && p > ma200) { state = "趋势转换期，刚回到长期均线上方"; tone = "neutral"; }
+  else if (has200) { state = "趋势转弱，跌破长期均线"; tone = "bear"; }
+  else { state = "上市时间短，趋势待观察"; tone = "neutral"; }
+  if (choppy) state += `，目前横盘震荡（约 ${f2(I.lo20[i])}–${f2(I.hi20[i])}）`;
+
+  // 信号
+  const sigs = ES.rows.filter(s => s.lastIdx != null && i - s.lastIdx <= 10)
+    .map(s => ({ s, w: (s.n >= 8 && Math.abs(s.edge20 || 0) >= 0.01 ? 2 : 0) + (10 - (i - s.lastIdx)) / 10 }))
+    .sort((a, b) => b.w - a.w).slice(0, 2)
+    .map(({ s }) => { const ok = s.n >= 8 && ((s.tone === "bull" && s.edge20 > 0.01) || (s.tone === "bear" && s.edge20 < -0.01)); return `${s.name.replace(/（.*?）/g, "")}${ok ? "（历史上有效）" : s.n >= 8 && Math.abs(s.edge20) < 0.01 ? "（历史上作用不大）" : ""}`; });
+  if (dv) sigs.unshift(dv.type === "bull" ? "底背离，下跌动能减弱" : "顶背离，上涨动能减弱");
+  if (overbought) sigs.push(`RSI ${f0(rsi)} 超买`); else if (oversold) sigs.push(`RSI ${f0(rsi)} 超卖`);
+  const signal = sigs.length ? sigs.slice(0, 3).join("；") : "近期没有新的买卖信号";
+
+  // 操作建议（针对已持有）
+  const stop = I.stUp[i] ? I.st[i] : null;
+  let label, action, atone;
+  if (longUp && overbought) { label = "持有，不追高"; atone = "bull"; action = `继续持有，不追高；回落到 ${lvl(s1)} 附近再考虑加仓。`; }
+  else if (longUp && I.stUp[i]) { label = "持有"; atone = "bull"; action = `继续持有；收盘跌破 ${f2(stop || (s1 && s1[1]))} 再考虑减仓。`; }
+  else if (longUp) { label = "持有，逢低关注"; atone = "bull"; action = `持有不动；在 ${lvl(s1)} 附近企稳可${dipWorks ? "分批加仓" : "小量加仓"}，跌破 ${lvl(s2)} 再减仓。`; }
+  else if (longDown && shortUp) { label = "持有不加仓"; atone = "neutral"; action = `不加仓；反弹到 ${lvl(r1)} 附近可减一部分，放量站上 ${lvl(r1)} 才转积极，跌破 ${lvl(s2)} 止损。`; }
+  else if (longDown && oversold) { label = "别在低点割肉"; atone = "neutral"; action = `超卖区不宜恐慌卖出${dipWorks ? "（该股历史上超卖后多数反弹）" : ""}；等反弹到 ${lvl(r1)} 附近再决定，跌破 ${lvl(s2)} 止损。`; }
+  else if (longDown) { label = "减仓防守"; atone = "bear"; action = `以防守为主，反弹到 ${lvl(r1)} 附近减仓；跌破 ${lvl(s1)} 风险加大。`; }
+  else { label = "观望"; atone = "neutral"; action = `等方向明确：放量站上 ${lvl(r1)} 偏多，跌破 ${lvl(s1)} 偏空。`; }
+
+  // 原因
+  const why = [];
+  if (longUp) why.push("股价在 200 日均线上方且均线多头，长期趋势向上");
+  else if (longDown) why.push(`股价在 200 日均线（${f2(ma200)}）下方且均线死叉，长期趋势向下`);
+  else if (has200) why.push(p > ma200 ? "股价刚回到 200 日均线上方，趋势还没确认" : "股价跌破 200 日均线，长期趋势转弱");
+  if (dv && dv.type === "bull") why.push("但出现底背离，下跌动能在减弱");
+  else if (dv) why.push("但出现顶背离，上涨动能在减弱");
+  else if (shortUp && !longUp) why.push("短线指标在回升，有反弹动能");
+  else if (!shortUp && longUp) why.push("短线在回调，动能转弱");
+  if (overbought) why.push("短线已经偏热");
+  if (oversold) why.push("短线已经超卖");
+  if (choppy) why.push("趋势强度弱，方向未定");
+  if (ms) { const [ml] = moodLabel(ms.score); if (ms.score < 35 || ms.score > 70) why.push(`大盘情绪${ml}`); }
+  return { state, tone, signal, label, action, atone, why: why.join("，") + "。" };
+}
+
+function glanceHtml(T, p, chg, date, g) {
+  return `<div class="gcard ${g.tone === "bull" ? "tb" : g.tone === "bear" ? "tr" : ""}">
+    <div class="ghead"><a href="#${T}" class="tk">${T}</a><span class="px">${num(p)} ${pct(chg)} <span class="muted">${date}</span></span></div>
+    <div class="action ${g.atone}">${esc(g.label)}</div>
+    <p class="gl"><b>状态：</b>${esc(g.state)}</p>
+    <p class="gl"><b>信号：</b>${esc(g.signal)}</p>
+    <p class="gl"><b>操作：</b>${esc(g.action)}</p>
+    <p class="gl"><b>原因：</b>${esc(g.why)}</p></div>`;
+}
+
+// ================= 渲染 =================
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const pct = x => x != null && isFinite(x) ? `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${x.toFixed(2)}%</span>` : "-";
+const num = (x, dg = 2) => x.toLocaleString("en-US", { minimumFractionDigits: dg, maximumFractionDigits: dg });
+const fmtDate = s => { const t = new Date(s); return isNaN(t) ? "" : `${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")} ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`; };
+const cls = x => x == null ? "" : x >= 0 ? "up" : "down";
+
+function clean(raw) {
+  const d = { t: [], o: [], h: [], l: [], c: [], v: [] };
+  (raw.t || []).forEach((ts, i) => {
+    if ([raw.o[i], raw.h[i], raw.l[i], raw.c[i]].some(x => x == null)) return;
+    d.t.push(new Date(ts * 1000).toISOString().slice(0, 10)); d.o.push(raw.o[i]); d.h.push(raw.h[i]); d.l.push(raw.l[i]); d.c.push(raw.c[i]); d.v.push(raw.v[i] ?? 0);
+  });
+  return d;
+}
+
+function chart(el, d, I, cost, days) {
+  const s = Math.max(0, d.t.length - days), cut = a => a.slice(s), x = cut(d.t);
+  const line = (y, name, color, extra = {}) => ({ x, y: cut(y), name, type: "scatter", mode: "lines", line: { width: 1.3, color, ...(extra.line || {}) }, ...extra, yaxis: extra.yaxis || "y" });
+  const up = "#16a34a", dn = "#dc2626";
+  const stU = I.st.map((v, i) => I.stUp[i] ? v : null), stD = I.st.map((v, i) => I.stUp[i] ? null : v);
+  const traces = [
+    { x, open: cut(d.o), high: cut(d.h), low: cut(d.l), close: cut(d.c), type: "candlestick", name: "K线", increasing: { line: { color: up } }, decreasing: { line: { color: dn } }, yaxis: "y" },
+    line(I.ma20, "MA20", "#f59e0b"), line(I.ma50, "MA50", "#2563eb"), line(I.ma200, "MA200", "#7c3aed"),
+    line(I.bbu, "布林上轨", "#9ca3af", { line: { width: 0.8, dash: "dot" } }),
+    line(I.bbl, "布林下轨", "#9ca3af", { line: { width: 0.8, dash: "dot" }, fill: "tonexty", fillcolor: "rgba(156,163,175,0.08)" }),
+    line(stU, "Supertrend多", up, { line: { width: 1.5, dash: "dash" } }), line(stD, "Supertrend空", dn, { line: { width: 1.5, dash: "dash" } }),
+    { x, y: cut(d.v), type: "bar", name: "成交量", marker: { color: cut(d.c).map((cc, i) => cc >= cut(d.o)[i] ? up : dn) }, opacity: 0.6, yaxis: "y2" },
+    line(I.volma, "均量20", "#374151", { yaxis: "y2", line: { width: 1 } }),
+    { x, y: cut(I.hist), type: "bar", name: "MACD柱", marker: { color: cut(I.hist).map(v => v >= 0 ? up : dn) }, yaxis: "y3" },
+    line(I.macd, "MACD", "#2563eb", { yaxis: "y3" }), line(I.sig, "Signal", "#f59e0b", { yaxis: "y3" }),
+    line(I.rsi, "RSI14", "#7c3aed", { yaxis: "y4" }), line(I.mfi, "MFI", "#0891b2", { yaxis: "y4", line: { width: 1 } }),
+    line(I.adx, "ADX", "#111827", { yaxis: "y5" }), line(I.pdi, "+DI", up, { yaxis: "y5", line: { width: 1 } }), line(I.mdi, "-DI", dn, { yaxis: "y5", line: { width: 1 } }),
+  ];
+  const hl = (yref, y) => ({ type: "line", xref: "paper", x0: 0, x1: 1, yref, y0: y, y1: y, line: { color: "#9ca3af", dash: "dot", width: 1 } });
+  const shapes = [hl("y4", 30), hl("y4", 70), hl("y5", 25)];
+  const annotations = [];
+  if (cost) {
+    shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, yref: "y", y0: cost, y1: cost, line: { color: "#0891b2", dash: "dash", width: 1 } });
+    annotations.push({ xref: "paper", x: 1, xanchor: "right", yref: "y", y: cost, yanchor: "bottom", text: `成本 ${num(cost)}`, showarrow: false, font: { size: 11, color: "#0891b2" } });
+  }
+  const ax = (domain, title, extra = {}) => ({ domain, title: { text: title, font: { size: 11 } }, gridcolor: "#eef2f7", ...extra });
+  Plotly.newPlot(el, traces, {
+    height: window.innerWidth < 700 ? 720 : 900, margin: { l: 55, r: 20, t: 40, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", hovermode: "x unified",
+    legend: { orientation: "h", y: 1.05, x: 0, font: { size: 11 }, traceorder: "normal" }, shapes, annotations,
+    xaxis: { type: "category", nticks: 10, rangeslider: { visible: false }, anchor: "y5", showgrid: false },
+    yaxis: ax([0.52, 1], "价格"), yaxis2: ax([0.41, 0.5], "成交量"), yaxis3: ax([0.27, 0.39], "MACD"), yaxis4: ax([0.14, 0.25], "RSI/MFI", { range: [0, 100] }), yaxis5: ax([0, 0.12], "ADX"),
+  }, { displaylogo: false, responsive: true });
+}
+
+function indicatorGrid(d, I) {
+  const i = I.n - 1, p = d.c[i];
+  const cell = (k, v, note, tone) => `<div class="cell"><span class="k">${k}</span><br><b class="${tone === "bull" ? "up" : tone === "bear" ? "down" : ""}">${v}</b> <span class="muted">${note}</span></div>`;
+  const vsMA = m => m == null ? "-" : P(p / m - 1);
+  return `<div class="grid">
+    ${cell("MA20 / MA50 / MA200", `${f2(I.ma20[i])} / ${f2(I.ma50[i])} / ${f2(I.ma200[i])}`, "", "")}
+    ${cell("距 MA50 / MA200", `${vsMA(I.ma50[i])} / ${vsMA(I.ma200[i])}`, "", I.ma200[i] != null && p > I.ma200[i] ? "bull" : "bear")}
+    ${cell("RSI(14) / RSI(2)", `${f0(I.rsi[i])} / ${f0(I.rsi2[i])}`, I.rsi[i] > 70 ? "超买" : I.rsi[i] < 30 ? "超卖" : "", I.rsi[i] >= 50 ? "bull" : "bear")}
+    ${cell("MACD / Signal", `${f2(I.macd[i])} / ${f2(I.sig[i])}`, I.macd[i] > I.sig[i] ? "多" : "空", I.macd[i] > I.sig[i] ? "bull" : "bear")}
+    ${cell("ADX / +DI / -DI", `${f0(I.adx[i])} / ${f0(I.pdi[i])} / ${f0(I.mdi[i])}`, I.adx[i] > 25 ? "有趋势" : "偏震荡", I.pdi[i] > I.mdi[i] ? "bull" : "bear")}
+    ${cell("KDJ", `${f0(I.K[i])} / ${f0(I.D[i])} / ${f0(I.J[i])}`, I.K[i] > I.D[i] ? "K>D" : "K<D", I.K[i] > I.D[i] ? "bull" : "bear")}
+    ${cell("Supertrend(10,3)", f2(I.st[i]), I.stUp[i] ? "多头" : "空头", I.stUp[i] ? "bull" : "bear")}
+    ${cell("CCI(20)", f0(I.cci[i]), I.cci[i] > 100 ? "强势" : I.cci[i] < -100 ? "弱势" : "", I.cci[i] >= 0 ? "bull" : "bear")}
+    ${cell("MFI(14)", f0(I.mfi[i]), I.mfi[i] > 80 ? "过热" : I.mfi[i] < 20 ? "超卖" : "", I.mfi[i] >= 50 ? "bull" : "bear")}
+    ${cell("OBV vs 20日均线", I.obv[i] > I.obvma[i] ? "上方" : "下方", "", I.obv[i] > I.obvma[i] ? "bull" : "bear")}
+    ${cell("布林 %B / 带宽", `${f2(I.pctB[i])} / ${(I.bw[i] * 100).toFixed(1)}%`, "", "")}
+    ${cell("ATR(14)", `${f2(I.atr[i])}（${(I.atr[i] / p * 100).toFixed(1)}%）`, "日均波幅", "")}
+    ${cell("52周 高 / 低", `${f2(I.hi252[i])} / ${f2(I.lo252[i])}`, `距高点 ${P(p / I.hi252[i] - 1)}`, "")}
+  </div>`;
+}
+
+function backtestTables(ES, ST, n) {
+  const best = ST.filter(s => s.name !== "买入持有").sort((a, b) => b.sharpe - a.sharpe)[0];
+  const st = ST.map(s => `<tr class="${s === best ? "best" : ""}"><td>${esc(s.name)}</td><td class="${cls(s.total)}">${P(s.total)}</td><td class="${cls(s.cagr)}">${P(s.cagr)}</td><td class="down">${P(s.mdd)}</td><td>${f2(s.sharpe)}</td><td>${(s.expo * 100).toFixed(0)}%</td><td>${s.trades}</td><td>${s.curPos ? "持有" : "空仓"}</td></tr>`).join("");
+  const rows = [...ES.rows].sort((a, b) => (b.tone === "bull") - (a.tone === "bull") || (b.edge20 ?? -9) - (a.edge20 ?? -9));
+  const ev = rows.map(s => `<tr><td><span class="tag ${s.tone}">${s.tone === "bull" ? "看多" : "看空"}</span>${esc(s.name)}</td><td>${s.n}</td><td class="${cls(s.avg10)}">${P(s.avg10)}</td><td class="${cls(s.avg20)}">${P(s.avg20)}</td><td>${s.win20 == null ? "-" : (s.win20 * 100).toFixed(0) + "%"}</td><td class="${cls(s.avg60)}">${P(s.avg60)}</td><td class="${cls(s.edge20)}">${P(s.edge20)}</td><td>${s.lastIdx == null ? "-" : (n - 1 - s.lastIdx) + " 天前"}</td></tr>`).join("");
+  const b = ES.base;
+  return `<details><summary>历史回测：哪些指标对这只股票更有效（过去 ${ES.years.toFixed(1)} 年，点击展开）</summary>
+  <h3>策略对比（按收盘信号，次日持有；不含手续费）</h3>
+  <div class="scroll"><table class="small"><tr><th class="l">策略</th><th>总收益</th><th>年化</th><th>最大回撤</th><th>夏普</th><th>持仓时间</th><th>交易次数</th><th>当前</th></tr>${st}</table></div>
+  <p class="muted">高亮行是除买入持有外夏普最高的策略。趋势过滤类策略的收益不一定比买入持有高，价值主要在于降低回撤。</p>
+  <h3>信号事件统计（信号出现后持有 N 个交易日的平均收益）</h3>
+  <div class="scroll"><table class="small"><tr><th class="l">信号</th><th>次数</th><th>10日</th><th>20日</th><th>20日上涨概率</th><th>60日</th><th>20日超额</th><th>最近一次</th></tr>
+  <tr><td>（基准）任意一天买入</td><td>-</td><td>${P(b.avg10)}</td><td>${P(b.avg20)}</td><td>${b.win20 == null ? "-" : (b.win20 * 100).toFixed(0) + "%"}</td><td>${P(b.avg60)}</td><td>-</td><td>-</td></tr>${ev}</table></div>
+  <p class="muted">20日超额 = 信号后 20 日平均收益 − 基准 20 日平均收益。看多信号超额为正、看空信号超额为负，说明该信号对这只股票有效；次数少于 8 次的结果不可靠。</p>
+  </details>`;
+}
+
+function render() {
+  if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
+  const days = REPORT.days || 180;
+  document.getElementById("meta").textContent = `生成时间 ${REPORT.generated} · 日线数据 · 仅供参考，不构成投资建议`;
+  if (REPORT.demo) document.getElementById("demo").innerHTML = '<p class="down"><b>示例模式：以下为随机模拟数据，不是真实行情。</b></p>';
+  const bench = REPORT.benchmark && REPORT.benchmark.t ? { ticker: REPORT.benchmark.ticker, ...clean(REPORT.benchmark) } : null;
+  const sum = document.getElementById("summary"), cards = document.getElementById("cards"), gl = document.getElementById("glance");
+  let ms = null; try { ms = marketSentiment(REPORT.market); } catch (e) { console.error(e); }
+  document.getElementById("market").innerHTML = marketHtml(ms);
+  let tv = 0, tc = 0;
+  document.getElementById("nav").innerHTML = REPORT.tickers.map(r => `<a href="#${esc(r.ticker)}">${esc(r.ticker)}</a>`).join("");
+
+  for (const r of REPORT.tickers) {
+    const T = esc(r.ticker);
+    const d = r.t ? clean(r) : null;
+    if (r.error || !d || d.c.length < 80) {
+      gl.insertAdjacentHTML("beforeend", `<div class="gcard"><b>${T}</b> <span class="down">行情获取失败</span></div>`);
+      sum.insertAdjacentHTML("beforeend", `<tr><td>${T}</td><td colspan="9" class="l down">行情获取失败：${esc(r.error || "数据不足")}</td></tr>`);
+      continue;
+    }
+    try {
+      const I = indicators(d), i = I.n - 1, p = d.c[i];
+      const ES = eventStudy(d, I, signalDefs(d, I)), ST = strategies(d, I);
+      const B = bench && bench.ticker !== r.ticker ? bench : null;
+      const IN = interpret(d, I, ES, ST, B);
+      const G = glance(d, I, ES, ms);
+      const chg = (p / d.c[i - 1] - 1) * 100, chg1m = (p / d.c[i - 21] - 1) * 100;
+      const tags = ES.rows.filter(s => s.lastIdx != null && i - s.lastIdx <= 5).map(s => [`${s.name}（${i - s.lastIdx === 0 ? "今天" : (i - s.lastIdx) + "天前"}）`, s.tone]);
+      let pnl = "-";
+      if (r.shares && r.cost) { const v = p * r.shares, c0 = r.cost * r.shares; tv += v; tc += c0; pnl = `${v - c0 >= 0 ? "+" : ""}${num(v - c0, 0)} (${pct((v / c0 - 1) * 100)})`; }
+      const bullN = [I.ma200[i] != null && p > I.ma200[i], I.macd[i] > I.sig[i], I.stUp[i], I.pdi[i] > I.mdi[i], I.obv[i] > I.obvma[i]].filter(Boolean).length;
+      sum.insertAdjacentHTML("beforeend", `<tr><td><a href="#${T}"><b>${T}</b></a></td><td>${num(p)}</td><td>${pct(chg)}</td><td>${pct(chg1m)}</td>
+        <td>${f0(I.rsi[i])}</td><td>${f0(I.adx[i])}</td><td>${I.stUp[i] ? '<span class="up">多</span>' : '<span class="down">空</span>'}</td>
+        <td><span class="tag bull">${bullN}</span><span class="tag bear">${5 - bullN}</span></td><td><span class="tag ${IN.verdict[1]}">${IN.verdict[0].replace("技术面", "").replace(/，.*/, "")}</span></td><td>${pnl}</td></tr>`);
+
+      gl.insertAdjacentHTML("beforeend", glanceHtml(T, p, chg, d.t[i], G));
+      const news = (r.news || []).map(nw => `<li><a href="${esc(nw.link)}" target="_blank" rel="noopener">${esc(nw.title)}</a> <span class="muted">· ${esc(nw.source)}${nw.date ? " · " + fmtDate(nw.date) : ""}</span></li>`).join("") || '<li class="muted">没有取到近期新闻</li>';
+      const errs = (r.newsErrors || []).length >= 3 ? `<div class="muted">部分新闻源失败：${esc(r.newsErrors.join("; "))}</div>` : "";
+      cards.insertAdjacentHTML("beforeend", `<div class="card" id="${T}"><h2>${T} <span class="muted">${num(p)} ${pct(chg)} · ${d.t[i]}</span></h2>
+        <div>${tags.map(s => `<span class="tag ${s[1]}">${esc(s[0])}</span>`).join("") || '<span class="muted">近 5 日无新信号</span>'}</div>
+        <h3>指标解读</h3><div class="interp">${IN.html}</div>
+        <h3>当前指标</h3>${indicatorGrid(d, I)}
+        <div class="chart"></div>
+        ${backtestTables(ES, ST, I.n)}
+        <h3>近期新闻</h3><ul class="news">${news}</ul>${errs}</div>`);
+      const el = cards.lastElementChild.querySelector(".chart");
+      if (window.Plotly) chart(el, d, I, r.cost, days); else el.innerHTML = '<p class="down">图表库加载失败（需要联网访问 cdn.plot.ly），指标、解读和新闻仍然有效。</p>';
+    } catch (e) {
+      console.error(e);
+      sum.insertAdjacentHTML("beforeend", `<tr><td>${T}</td><td colspan="9" class="l down">分析出错：${esc(e.message)}</td></tr>`);
+    }
+  }
+  if (tc) document.getElementById("total").innerHTML = `<p>持仓总市值 <b>${num(tv, 0)}</b> · 总成本 ${num(tc, 0)} · 浮动盈亏 <b>${tv - tc >= 0 ? "+" : ""}${num(tv - tc, 0)}</b> (${pct((tv / tc - 1) * 100)})</p>`;
+}
+try { render(); } catch (e) { document.getElementById("meta").textContent = "报告渲染出错：" + e.message; console.error(e); }
+</script>
+</body>
+</html>

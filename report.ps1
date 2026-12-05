@@ -1,0 +1,183 @@
+# Stock technical analysis + news + market sentiment report (no Python needed).
+# Works with Windows PowerShell 5.1 and PowerShell 7.
+# Usage:  double-click run.bat
+#         or: powershell -ExecutionPolicy Bypass -File report.ps1 [-Tickers GOOGL,AAPL] [-Days 180] [-NewsDays 7]
+#             [-Range 10y] [-Benchmark QQQ] [-CopyTo "C:\Users\me\OneDrive\StockReport"] [-NoOpen]
+# Data: Yahoo Finance chart API (prices), Yahoo Finance / Google News / Bing News RSS (news),
+#       CNN Fear & Greed (optional, best effort). No API key.
+# For information only, not investment advice.
+
+param(
+    [string[]]$Tickers,
+    [string]$HoldingsFile = (Join-Path $PSScriptRoot 'holdings.csv'),
+    [string]$Out = (Join-Path $PSScriptRoot 'report.html'),
+    [int]$Days = 180,
+    [int]$NewsDays = 7,
+    [string]$Range = '10y',
+    [string]$Benchmark = 'QQQ',
+    [string]$CopyTo = '',
+    [switch]$NoOpen
+)
+
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+$UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+
+# optional settings file (one line: CopyTo=C:\path)
+$cfgFile = Join-Path $PSScriptRoot 'settings.txt'
+if (-not $CopyTo -and (Test-Path $cfgFile)) {
+    foreach ($line in (Get-Content $cfgFile -Encoding UTF8)) {
+        if ($line -match '^\s*CopyTo\s*=\s*(.+?)\s*$') { $CopyTo = $Matches[1] }
+    }
+}
+
+function Get-Text([string]$url, [int]$tries = 3) {
+    $wait = 2
+    for ($k = 1; $k -le $tries; $k++) {
+        try {
+            $r = Invoke-WebRequest -Uri $url -UserAgent $UA -UseBasicParsing -TimeoutSec 20 -Headers @{ 'Accept-Language' = 'en-US,en;q=0.9' }
+            $ms = New-Object System.IO.MemoryStream
+            $r.RawContentStream.Position = 0
+            $r.RawContentStream.CopyTo($ms)
+            return [Text.Encoding]::UTF8.GetString($ms.ToArray())
+        } catch {
+            $code = 0
+            try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+            $retryable = ($code -eq 429) -or ($code -ge 500) -or ($code -eq 0)
+            if ($k -ge $tries -or -not $retryable) { throw }
+            Start-Sleep -Seconds $wait
+            $wait *= 3
+        }
+    }
+}
+
+function Get-Prices([string]$t, [string]$rng = $Range) {
+    $last = $null
+    foreach ($h in 'query1', 'query2') {
+        try {
+            $json = Get-Text "https://$h.finance.yahoo.com/v8/finance/chart/$([uri]::EscapeDataString($t))?range=$rng&interval=1d&includePrePost=false" 2
+            $res = ($json | ConvertFrom-Json).chart.result[0]
+            if (-not $res -or -not $res.timestamp) { throw "no data for $t" }
+            $q = $res.indicators.quote[0]
+            return @{ t = @($res.timestamp); o = @($q.open); h = @($q.high); l = @($q.low); c = @($q.close); v = @($q.volume) }
+        } catch { $last = $_.Exception.Message }
+    }
+    throw $last
+}
+
+function Get-Rss([string]$url, [string]$defaultSource) {
+    [xml]$x = Get-Text $url
+    $items = @()
+    foreach ($i in $x.rss.channel.item) {
+        $src = $defaultSource
+        if ($i.source) { $src = if ($i.source.'#text') { $i.source.'#text' } else { [string]$i.source } }
+        $date = $null
+        try { $date = ([DateTimeOffset]::Parse([string]$i.pubDate)).UtcDateTime } catch {}
+        $link = [string]$i.link
+        if ($link -match 'bing\.com/news/apiclick\.aspx.*[?&]url=([^&]+)') { $link = [uri]::UnescapeDataString($Matches[1]) }
+        $items += [pscustomobject]@{ title = [string]$i.title; link = $link; source = $src; date = $date }
+    }
+    return $items
+}
+
+function Get-News([string]$t) {
+    $all = @(); $errs = @()
+    $enc = [uri]::EscapeDataString($t)
+    $sources = @(
+        @{ name = 'Yahoo'; url = "https://feeds.finance.yahoo.com/rss/2.0/headline?s=$enc&region=US&lang=en-US"; src = 'Yahoo Finance' },
+        @{ name = 'Google News'; url = "https://news.google.com/rss/search?q=$enc+stock+when:${NewsDays}d&hl=en-US&gl=US&ceid=US:en"; src = 'Google News' },
+        @{ name = 'Bing News'; url = "https://www.bing.com/news/search?q=$enc+stock&format=rss&setlang=en-US"; src = 'Bing News' }
+    )
+    foreach ($s in $sources) {
+        try { $got = @(Get-Rss $s.url $s.src); $all += $got } catch { $errs += "$($s.name)" }
+        Start-Sleep -Milliseconds 400
+    }
+    $cutoff = (Get-Date).ToUniversalTime().AddDays(-$NewsDays)
+    $seen = @{}; $out = @()
+    foreach ($n in ($all | Sort-Object { if ($_.date) { $_.date } else { [datetime]::MinValue } } -Descending)) {
+        if (-not $n.title) { continue }
+        $key = ($n.title -split ' - ')[0].Trim().ToLower()
+        if ($key.Length -gt 80) { $key = $key.Substring(0, 80) }
+        if ($seen.ContainsKey($key) -or ($n.date -and $n.date -lt $cutoff)) { continue }
+        $seen[$key] = 1
+        $out += [pscustomobject]@{ title = $n.title; link = $n.link; source = $n.source; date = if ($n.date) { $n.date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") } else { $null } }
+        if ($out.Count -ge 12) { break }
+    }
+    return @{ news = @($out); errors = @($errs) }
+}
+
+function Get-FearGreed {
+    $json = Get-Text 'https://production.dataviz.cnn.io/index/fearandgreed/graphdata' 2
+    $fg = ($json | ConvertFrom-Json).fear_and_greed
+    return @{ score = [double]$fg.score; rating = [string]$fg.rating; prev_week = [double]$fg.previous_1_week; prev_month = [double]$fg.previous_1_month }
+}
+
+# ---- holdings ----
+$holdings = @()
+if (-not $Tickers -and $env:STOCK_TICKERS) { $Tickers = @($env:STOCK_TICKERS) }
+if ($Tickers) {
+    foreach ($t in ($Tickers -join ',').Split(',')) { if ($t.Trim()) { $holdings += @{ ticker = $t.Trim().ToUpper(); shares = $null; cost = $null } } }
+} elseif (Test-Path $HoldingsFile) {
+    $lines = Get-Content $HoldingsFile -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') }
+    foreach ($row in ($lines | ConvertFrom-Csv)) {
+        if (-not $row.ticker) { continue }
+        $sh = $null; $co = $null
+        if ($row.shares -and $row.shares.Trim()) { $sh = [double]$row.shares }
+        if ($row.cost -and $row.cost.Trim()) { $co = [double]$row.cost }
+        $holdings += @{ ticker = $row.ticker.Trim().ToUpper(); shares = $sh; cost = $co }
+    }
+}
+if (-not $holdings) { Write-Error 'No tickers. Edit holdings.csv or use -Tickers GOOGL,AAPL'; exit 1 }
+
+# ---- stocks ----
+$results = @()
+foreach ($h in $holdings) {
+    Write-Host "Fetching $($h.ticker) ..."
+    $r = [ordered]@{ ticker = $h.ticker; shares = $h.shares; cost = $h.cost }
+    try {
+        $p = Get-Prices $h.ticker
+        foreach ($k in $p.Keys) { $r[$k] = $p[$k] }
+        $n = Get-News $h.ticker
+        $r.news = $n.news; $r.newsErrors = $n.errors
+        $note = if ($n.errors.Count) { " (skipped: $($n.errors -join ', '))" } else { '' }
+        Write-Host ("  {0} bars, {1} news{2}" -f $p.c.Count, $n.news.Count, $note)
+    } catch {
+        $r.error = $_.Exception.Message
+        Write-Host "  FAILED: $($r.error)" -ForegroundColor Red
+    }
+    $results += $r
+}
+
+# ---- benchmark + market ----
+$bench = $null
+if ($Benchmark) {
+    Write-Host "Fetching benchmark $Benchmark ..."
+    try { $b = Get-Prices $Benchmark; $b.ticker = $Benchmark.ToUpper(); $bench = $b; Write-Host ("  {0} bars" -f $b.c.Count) }
+    catch { Write-Host "  benchmark failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
+
+Write-Host "Fetching market sentiment data ..."
+$market = [ordered]@{}
+foreach ($m in 'SPY', '^VIX', 'TLT', 'HYG', 'IEF') {
+    try { $market[$m] = Get-Prices $m '2y' } catch { Write-Host "  $m failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
+try { $market.cnn = Get-FearGreed; Write-Host ("  CNN Fear & Greed: {0:N0} ({1})" -f $market.cnn.score, $market.cnn.rating) }
+catch { Write-Host "  CNN Fear & Greed unavailable, using own index only" }
+
+$data = [ordered]@{ generated = (Get-Date).ToString('yyyy-MM-dd HH:mm'); days = $Days; demo = $false; benchmark = $bench; market = $market; tickers = @($results) }
+$json = $data | ConvertTo-Json -Depth 8 -Compress
+$json = $json.Replace('</', '<\/')   # keep JSON safe inside a script tag
+
+$tpl = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'report_template.html'), [Text.Encoding]::UTF8)
+$html = $tpl.Replace('/*__DATA__*/null', $json)
+[IO.File]::WriteAllText($Out, $html, (New-Object Text.UTF8Encoding($false)))
+Write-Host "Report written: $Out" -ForegroundColor Green
+
+if ($CopyTo) {
+    try {
+        if (-not (Test-Path $CopyTo)) { New-Item -ItemType Directory -Path $CopyTo -Force | Out-Null }
+        Copy-Item $Out (Join-Path $CopyTo 'report.html') -Force
+        Write-Host "Copied to: $(Join-Path $CopyTo 'report.html')" -ForegroundColor Green
+    } catch { Write-Host "Copy failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
+if (-not $NoOpen) { Start-Process $Out }

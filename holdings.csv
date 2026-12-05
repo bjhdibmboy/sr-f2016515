@@ -1,0 +1,2 @@
+# 股票代码放在仓库的 Secret STOCK_TICKERS 里（例如 GOOGL,AAPL），这里留空
+ticker,shares,cost
