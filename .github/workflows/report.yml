@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate report
         shell: pwsh
+        env:
+          TZ: Asia/Shanghai
         run: |
           New-Item -ItemType Directory -Force -Path site | Out-Null
           ./report.ps1 -NoOpen -Out site/index.html

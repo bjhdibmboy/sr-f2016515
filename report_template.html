@@ -393,8 +393,8 @@ function marketHtml(ms) {
     : "市场过度乐观，历史上这种时候容易出现回调，宜控制仓位、不追高。";
   const trend = ms.spyVs200 == null ? "" : `标普500 ${ms.spyAbove200 ? "在" : "跌破"} 200 日均线${ms.spyAbove200 ? "上方" : ""}（${P(ms.spyVs200)}），大盘长期趋势${ms.spyAbove200 ? "向上" : "转弱"}。`;
   const bars = ms.series.map(s => { const [, c] = moodLabel(s.score); return `<div class="bar" title="${esc(s.desc)}"><span class="nm">${esc(s.name)}</span><span class="trk"><span class="fl" style="width:${s.score}%;background:${c}"></span></span><span class="vl">${s.score}</span></div>`; }).join("");
-  const cnn = ms.cnn && isFinite(ms.cnn.score) ? `<div class="muted">CNN 恐惧与贪婪指数：<b>${Math.round(ms.cnn.score)}</b>（${esc(cnnRating(ms.cnn.rating))}），一周前 ${Math.round(ms.cnn.prev_week)}，一个月前 ${Math.round(ms.cnn.prev_month)}</div>` : "";
-  return `<div class="mkt"><div><b>市场情绪</b> <span class="muted">0 = 极度恐惧，100 = 极度贪婪</span></div>
+  const cnn = ms.cnn && isFinite(ms.cnn.score) ? `<div class="muted">对照 CNN 恐惧与贪婪指数（算法不同，数值会有差异）：<b>${Math.round(ms.cnn.score)}</b>（${esc(cnnRating(ms.cnn.rating))}），一周前 ${Math.round(ms.cnn.prev_week)}，一个月前 ${Math.round(ms.cnn.prev_month)}</div>` : "";
+  return `<div class="mkt"><div><b>市场情绪</b> <span class="muted">本报告自算，0 = 极度恐惧，100 = 极度贪婪</span></div>
     <div><span class="mscore" style="color:${col}">${ms.score}</span><span class="mlabel" style="color:${col}">${lab}</span>${ms.vixNow ? `<span class="muted" style="margin-left:10px">VIX ${f1(ms.vixNow)}</span>` : ""}</div>
     <div class="gauge"><span class="pin" style="left:${ms.score}%"></span></div><div class="gscale"><span>极度恐惧</span><span>恐惧</span><span>中性</span><span>贪婪</span><span>极度贪婪</span></div>
     <p class="gl">${one}${trend}</p>${cnn}
@@ -595,7 +595,7 @@ function render() {
       const bullN = [I.ma200[i] != null && p > I.ma200[i], I.macd[i] > I.sig[i], I.stUp[i], I.pdi[i] > I.mdi[i], I.obv[i] > I.obvma[i]].filter(Boolean).length;
       sum.insertAdjacentHTML("beforeend", `<tr><td><a href="#${T}"><b>${T}</b></a></td><td>${num(p)}</td><td>${pct(chg)}</td><td>${pct(chg1m)}</td>
         <td>${f0(I.rsi[i])}</td><td>${f0(I.adx[i])}</td><td>${I.stUp[i] ? '<span class="up">多</span>' : '<span class="down">空</span>'}</td>
-        <td><span class="tag bull">${bullN}</span><span class="tag bear">${5 - bullN}</span></td><td><span class="tag ${IN.verdict[1]}">${IN.verdict[0].replace("技术面", "").replace(/，.*/, "")}</span></td><td>${pnl}</td></tr>`);
+        <td><span class="tag bull">多 ${bullN}</span><span class="tag bear">空 ${5 - bullN}</span></td><td><span class="tag ${IN.verdict[1]}">${IN.verdict[0].replace("技术面", "").replace(/，.*/, "")}</span></td><td>${pnl}</td></tr>`);
 
       gl.insertAdjacentHTML("beforeend", glanceHtml(T, p, chg, d.t[i], G));
       const news = (r.news || []).map(nw => `<li><a href="${esc(nw.link)}" target="_blank" rel="noopener">${esc(nw.title)}</a> <span class="muted">· ${esc(nw.source)}${nw.date ? " · " + fmtDate(nw.date) : ""}</span></li>`).join("") || '<li class="muted">没有取到近期新闻</li>';
