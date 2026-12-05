@@ -963,6 +963,126 @@ function chanRead(d, I, ES, sig) {
   return { html, C, text: Tx.join("\n") };
 }
 
+// ================= 个股新闻情绪（金融词典打分，免费、不需要 key） =================
+// 思路参考 Loughran-McDonald 金融情感词典：用金融语境下的正/负面词，而不是通用情感词
+// （例如 "liability"、"tax" 在通用词典里是负面，在财经新闻里是中性）。另加标题常见的涨跌句式和否定处理。
+const SENT_POS = ["beat", "beats", "tops", "topped", "surpass", "surpasses", "exceed", "exceeds", "record", "upgrade", "upgrades", "upgraded", "outperform", "outperforms", "overweight", "bullish",
+  "surge", "surges", "surged", "soar", "soars", "soared", "jump", "jumps", "jumped", "rally", "rallies", "rallied", "climb", "climbs", "gain", "gains", "rise", "rises", "rose", "rebound", "rebounds", "boost", "boosts",
+  "strong", "stronger", "robust", "growth", "accelerat", "expand", "expands", "expansion", "win", "wins", "won", "approval", "approved", "breakthrough", "partnership", "deal", "buyback", "repurchase",
+  "dividend", "raise", "raises", "raised", "profit", "profitable", "optimis", "upbeat", "momentum", "all-time high", "new high", "buy rating", "top pick", "winner", "beneficiary", "demand", "launch", "launches", "milestone"];
+const SENT_NEG = ["miss", "misses", "missed", "downgrade", "downgrades", "downgraded", "underperform", "underweight", "bearish", "sell rating",
+  "plunge", "plunges", "plunged", "tumble", "tumbles", "tumbled", "slump", "slumps", "sink", "sinks", "sank", "fall", "falls", "fell", "drop", "drops", "dropped", "decline", "declines", "slide", "slides", "slid", "crash", "crashes", "sell-off", "selloff", "rout", "plummet", "lose", "loses", "loss", "losses",
+  "cut", "cuts", "slash", "slashes", "weak", "weaker", "weakness", "slow", "slows", "slowdown", "warn", "warns", "warning", "concern", "concerns", "fear", "fears", "worry", "worries", "risk", "risks", "threat", "pressure",
+  "lawsuit", "sued", "sues", "probe", "investigation", "investigat", "antitrust", "fine", "fined", "penalty", "ban", "bans", "banned", "recall", "halt", "halts", "delay", "delays", "delayed", "sanction", "export curb", "export control", "restriction",
+  "layoff", "layoffs", "resign", "resigns", "fraud", "short seller", "bubble", "overvalued", "headwind", "headwinds", "default", "bankrupt", "downturn", "volatile", "volatility", "struggle", "struggles", "fails", "failed", "disappoint", "disappoints", "disappointing", "lowest", "52-week low"];
+const NEGATE = /\b(not|no|never|without|fails? to|didn't|doesn't|won't|isn't|aren't)\s+(\w+\s+)?$/i;
+const sentRe = w => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
+const SPOS = SENT_POS.map(w => [w, sentRe(w)]), SNEG = SENT_NEG.map(w => [w, sentRe(w)]);
+
+function sentOf(title) {
+  let t = String(title || "").replace(/\s+-\s+[^-]+$/, ""); // 去掉 " - 来源"
+  const tl = t.toLowerCase(); let pos = 0, neg = 0; const hits = [];
+  const scan = (L, sign) => { for (const [w, re] of L) { const m = re.exec(tl); if (!m) continue; const before = tl.slice(0, m.index + m[1].length); const flip = NEGATE.test(before); (sign > 0) !== flip ? pos++ : neg++; hits.push((flip ? "非" : "") + w); } };
+  scan(SPOS, 1); scan(SNEG, -1);
+  if (/\b(up|higher)\s+\d+(\.\d+)?%/i.test(tl)) { pos++; hits.push("涨x%"); }
+  if (/\b(down|lower)\s+\d+(\.\d+)?%/i.test(tl)) { neg++; hits.push("跌x%"); }
+  let s = pos + neg ? (pos - neg) / (pos + neg) : 0;
+  if (/\?\s*$/.test(t)) s *= 0.5; // 问句标题（"Is X a buy?"）立场弱
+  return { s, pos, neg, hits };
+}
+
+function newsRelevant(r) {
+  const tk = String(r.ticker || "").toUpperCase();
+  const stop = new Set(["INC", "INC.", "CORP", "CORPORATION", "CO", "LTD", "PLC", "THE", "CLASS", "COMPANY", "HOLDINGS", "GROUP", "TRUST", "SERIES", "PBC", "A", "1", "ETF"]);
+  const words = String(r.name || "").replace(/[,.()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w.toUpperCase()));
+  const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"] };
+  const keys = [tk, ...words.slice(0, 1), ...(alias[tk] || [])].map(w => w.toLowerCase()).filter(Boolean).map(k => new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`));
+  return nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; const tl = t.toLowerCase(); return keys.some(re => re.test(tl)); };
+}
+
+function newsSentiment(r, d) {
+  const rel = newsRelevant(r), seen = new Set();
+  const items = [...(r.newsHist || []), ...(r.news || [])].filter(nw => nw.date && rel(nw)).filter(nw => { const k = String(nw.title).split(" - ")[0].toLowerCase().slice(0, 80); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map(nw => ({ ...nw, day: nw.date.slice(0, 10), ...sentOf(nw.title) }));
+  if (items.length < 15) return null;
+  const days = [...new Set(items.map(x => x.day))].sort();
+  const last = days[days.length - 1];
+  const dt = s => new Date(s + "T00:00:00Z").getTime(), DAY = 864e5;
+  // 每天：净情绪 = (正面条数 - 负面条数) / 总条数
+  const start = dt(days[0]), end = dt(last), daily = [];
+  for (let t = start; t <= end; t += DAY) {
+    const ds = new Date(t).toISOString().slice(0, 10), xs = items.filter(x => x.day === ds);
+    daily.push({ day: ds, n: xs.length, p: xs.filter(x => x.s > 0.2).length, ng: xs.filter(x => x.s < -0.2).length });
+  }
+  const win = (a, b) => { const xs = items.filter(x => { const t = dt(x.day); return t > end - a * DAY && t <= end - b * DAY; }); const p = xs.filter(x => x.s > 0.2).length, ng = xs.filter(x => x.s < -0.2).length; return { n: xs.length, p, ng, score: xs.length ? Math.round(100 * (p - ng) / xs.length) : null }; };
+  const now = win(7, 0), prev = win(14, 7), all = win(70, 0);
+  const roll = daily.map((x, i) => { const w = daily.slice(Math.max(0, i - 6), i + 1), n = w.reduce((a, b) => a + b.n, 0); return n >= 3 ? Math.round(100 * w.reduce((a, b) => a + b.p - b.ng, 0) / n) : null; });
+  const recent = items.filter(x => dt(x.day) > end - 7 * DAY);
+  const topP = [...recent].filter(x => x.s > 0.2).sort((a, b) => b.s - a.s || b.pos - a.pos).slice(0, 3);
+  const topN = [...recent].filter(x => x.s < -0.2).sort((a, b) => a.s - b.s || b.neg - a.neg).slice(0, 3);
+  const weeks = Math.max(1, (end - start) / DAY / 7), perWeek = items.length / weeks;
+  // 和股价对照：近 7 个日历日价格变化
+  let px7 = null; if (d) { const i = d.t.length - 1, j = d.t.findIndex(t => dt(t) > dt(d.t[i]) - 7 * DAY); if (j >= 0 && j < i) px7 = d.c[i] / d.c[j - 1 >= 0 ? j - 1 : j] - 1; }
+  return { items, daily, roll, now, prev, all, topP, topN, perWeek, px7, last };
+}
+
+function sentRead(S) {
+  const sc = S.now.score, base = S.all.score, ch = S.prev.score == null ? null : sc - S.prev.score;
+  const lab = sc >= 25 ? "偏正面" : sc >= 8 ? "略正面" : sc > -8 ? "中性" : sc > -25 ? "略负面" : "偏负面";
+  const tone = sc >= 8 ? "bull" : sc <= -8 ? "bear" : "neutral";
+  const heat = S.now.n / Math.max(1, S.perWeek);
+  const L = [];
+  L.push(`近 7 天 ${S.now.n} 条相关新闻：正面 ${S.now.p} 条、负面 ${S.now.ng} 条，净情绪 <b>${sc > 0 ? "+" : ""}${sc}</b>（${lab}）。过去 ${Math.round(S.items.length / S.perWeek)} 周平均 ${base > 0 ? "+" : ""}${base}，${sc - base > 10 ? "现在明显比平时乐观" : sc - base < -10 ? "现在明显比平时悲观" : "和平时差不多"}${ch == null ? "" : `；比前一周${ch > 0 ? "改善" : ch < 0 ? "恶化" : "持平"} ${Math.abs(ch)} 分`}。`);
+  if (heat > 1.6) L.push(`关注度：近 7 天新闻量是平时的 ${heat.toFixed(1)} 倍，说明有事件在发酵，股价波动通常也会放大。`);
+  if (S.px7 != null) {
+    const up = S.px7 > 0.02, dn = S.px7 < -0.02;
+    if (sc <= -8 && !dn) L.push(`<b>消息偏空但股价没跌</b>（近一周 ${P(S.px7)}）：坏消息可能已经被价格消化，这常是"利空出尽"的迹象。`);
+    else if (sc >= 8 && !up) L.push(`<b>消息偏多但股价不涨</b>（近一周 ${P(S.px7)}）：好消息推不动股价，说明买盘不足，要警惕。`);
+    else if (sc <= -8 && dn) L.push(`消息和股价同步走弱（近一周 ${P(S.px7)}），情绪还在主导，短线别急着抄底，等负面新闻减少。`);
+    else if (sc >= 8 && up) L.push(`消息和股价同步走强（近一周 ${P(S.px7)}），趋势和情绪一致。`);
+  }
+  if (sc <= -30 && heat > 1.5) L.push("极端悲观 + 新闻扎堆，历史研究发现这种时候短期往往接近情绪低点（之后容易反弹），但前提是坏消息不是基本面恶化。");
+  if (sc >= 35 && heat > 1.5) L.push("极端乐观 + 新闻扎堆，追高要小心，好消息往往在这时已经反映在价格里。");
+  return { sc, lab, tone, html: L.map(x => `<p>${x}</p>`).join(""), text: L.join(" ").replace(/<[^>]+>/g, "") };
+}
+
+function sentHtml(S, R, T) {
+  const li = x => `<li><a href="${esc(x.link || "#")}" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="muted">· ${esc(x.day)} · 命中：${esc(x.hits.join("、"))}</span></li>`;
+  return `<div class="ptitle">新闻情绪 <span class="tag ${R.tone}">${R.sc > 0 ? "+" : ""}${R.sc} ${R.lab}</span></div>
+    <div class="interp">${R.html}</div><div class="sentchart" data-t="${esc(T)}"></div>
+    <details><summary>近 7 天最正面 / 最负面的标题</summary><div class="muted">正面</div><ul class="news">${S.topP.map(li).join("") || "<li class=\"muted\">无</li>"}</ul><div class="muted">负面</div><ul class="news">${S.topN.map(li).join("") || "<li class=\"muted\">无</li>"}</ul>
+    <p class="muted">算法：每条标题按金融情感词典（参考 Loughran-McDonald，做了标题场景的改写）数正负面词，处理"not/fails to"等否定，问句减半。正面得分 >0.2 记为正面，<-0.2 记为负面，其余中性。净情绪 = (正面 − 负面) ÷ 总条数 × 100。<b>局限</b>：只看标题不看正文，讽刺、复杂句会判错（大约每 4 条错 1 条）；新闻源是 Google News 近 8 周，同一事件多家转载会被重复计入。学术研究显示新闻情绪对大盘股的预测力很弱、而且大多当天就反映在股价里，所以这里不计入综合评分，只作为"市场在讲什么故事"的参考。</p></details>`;
+}
+
+function sentChart(el, S, d) {
+  if (!window.Plotly) return;
+  const x = S.daily.map(v => v.day);
+  const net = S.daily.map(v => v.n ? Math.round(100 * (v.p - v.ng) / v.n) : null);
+  const tr = [
+    { x, y: S.daily.map(v => v.n), type: "bar", name: "新闻条数", marker: { color: "#cbd5e1" }, opacity: 0.6, yaxis: "y2", hovertemplate: "%{y} 条<extra></extra>" },
+    { x, y: net, type: "scatter", mode: "markers", name: "当日净情绪", marker: { size: 5, color: net.map(v => v == null ? "#999" : v > 0 ? "#16a34a" : v < 0 ? "#dc2626" : "#94a3b8") } },
+    { x, y: S.roll, type: "scatter", mode: "lines", name: "7日净情绪", line: { color: "#4f46e5", width: 2.2 } },
+  ];
+  if (d) { const s0 = d.t.findIndex(t => t >= x[0]); if (s0 >= 0) tr.push({ x: d.t.slice(s0), y: d.c.slice(s0), type: "scatter", mode: "lines", name: "股价", line: { color: "#0f172a", width: 1.2, dash: "dot" }, yaxis: "y3" }); }
+  Plotly.newPlot(el, tr, {
+    height: 260, margin: { l: 40, r: 50, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", hovermode: "x unified", showlegend: true, legend: { orientation: "h", y: 1.12, font: { size: 11 } },
+    xaxis: { type: "date", showgrid: false }, yaxis: { range: [-100, 100], zeroline: true, zerolinecolor: "#94a3b8", gridcolor: "#eef2f7", title: { text: "情绪", font: { size: 11 } }, fixedrange: true },
+    yaxis2: { overlaying: "y", side: "right", showgrid: false, showticklabels: false, range: [0, 3 * Math.max(1, ...S.daily.map(v => v.n))], fixedrange: true },
+    yaxis3: { overlaying: "y", side: "right", showgrid: false, title: { text: "股价", font: { size: 11 } }, fixedrange: true },
+  }, { displaylogo: false, responsive: true });
+}
+
+function addSent(card, tile, r, d, T) {
+  let SE = null, SR = null;
+  try { SE = newsSentiment(r, d); if (SE) SR = sentRead(SE); } catch (e) { console.error(e); }
+  if (!SE) return null;
+  const anchor = card.querySelector(".chart");
+  anchor.insertAdjacentHTML("beforebegin", `<div class="panel" style="margin:10px 0">${sentHtml(SE, SR, T)}</div>`);
+  if (tile) tile.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:4px">新闻情绪 <b class="${SR.tone === "bull" ? "up" : SR.tone === "bear" ? "down" : ""}">${SR.sc > 0 ? "+" : ""}${SR.sc}</b> ${SR.lab}</div>`);
+  try { sentChart(card.querySelector(".sentchart"), SE, d); } catch (e) { console.error(e); }
+  return { SE, SR };
+}
+
 // ================= 图表工作台 =================
 const CTX = {}; let MKT = null;
 const WB = { t: null, tf: "1Y", ind: new Set(["MA20", "MA50", "MA200", "SIG", "VOL", "MACD", "RSI"]), cmp: false, cmpSet: new Set() };
@@ -1205,6 +1325,7 @@ function ctxText() {
       L.push(`最近 60 个交易日收盘：${d.t.slice(-60).map((t, j) => `${t.slice(5)} ${f2(d.c[n - 60 + j])}`).join("，")}`);
     }
     if (C.chan) L.push(`缠论（程序化简化版，不计入综合评分）：\n${C.chan.text}`);
+    if (C.sent) L.push(`新闻情绪（金融词典打标题，近 7 天）：${C.sent.SR.text}`);
     if (C.newsNote) L.push(C.newsNote);
     const nw = C.news.slice(0, 10);
     L.push(`近期新闻标题：${nw.length ? "\n" + nw.map(x => `- ${x.title}（${x.source || ""}${x.date ? "，" + fmtDate(x.date) : ""}）`).join("\n") : "无"}`);
@@ -1463,7 +1584,7 @@ function render() {
   for (const r of REPORT.tickers) {
     const T = esc(r.ticker);
     const d = r.t ? clean(r) : null;
-    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); CTX[r.ticker] = { d, I: null, short: true, r, news: filterNews(r) }; continue; }
+    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); const SN = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T); CTX[r.ticker] = { d, I: null, short: true, r, news: filterNews(r), sent: SN }; continue; }
     if (r.error || !d || d.c.length < 80) {
       tiles.insertAdjacentHTML("beforeend", `<div class="tile"><span class="tk">${T}</span> <span class="down">行情获取失败</span><div class="muted">${esc(r.error || "数据不足")}</div></div>`);
       continue;
@@ -1507,6 +1628,7 @@ function render() {
         <details><summary>全部指标</summary>${indicatorGrid(d, I)}</details>
         ${backtestTables(ES, ST, I.n)}
         <details><summary>近期新闻（${filterNews(r).length}）</summary>${newsList(r)}${errs}</details></div>`);
+      CTX[r.ticker].sent = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T);
       const el = stocks.lastElementChild.querySelector(".chart");
       if (window.Plotly) chart(el, d, I, r.cost, days); else el.innerHTML = '<p class="down">图表库加载失败（需要联网访问 cdn.plot.ly）。</p>';
     } catch (e) {

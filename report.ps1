@@ -106,7 +106,30 @@ function Get-News([string]$t, [string]$name = '') {
         $out += [pscustomobject]@{ title = $n.title; link = $n.link; source = $n.source; date = if ($n.date) { $n.date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") } else { $null } }
         if ($out.Count -ge 40) { break }
     }
-    return @{ news = @($out); errors = @($errs) }
+    return @{ news = @($out); errors = @($errs); q = $q }
+}
+
+# 近 8 周的新闻标题（按周分段查 Google News，避免只拿到最近几天），用于新闻情绪走势
+function Get-NewsHistory([string]$q, [int]$weeks = 8) {
+    $all = @(); $seen = @{}
+    $today = (Get-Date).ToUniversalTime().Date
+    for ($w = 0; $w -lt $weeks; $w++) {
+        $before = $today.AddDays(1 - 7 * $w).ToString('yyyy-MM-dd'); $after = $today.AddDays(-7 * ($w + 1)).ToString('yyyy-MM-dd')
+        $url = "https://news.google.com/rss/search?q=$q+after:$after+before:$before&hl=en-US&gl=US&ceid=US:en"
+        try {
+            $got = @(Get-Rss $url 'Google News'); $k = 0
+            foreach ($n in $got) {
+                if (-not $n.title -or -not $n.date) { continue }
+                $key = ($n.title -split ' - ')[0].Trim().ToLower(); if ($key.Length -gt 80) { $key = $key.Substring(0, 80) }
+                if ($seen.ContainsKey($key)) { continue }
+                $seen[$key] = 1; $k++
+                $all += [pscustomobject]@{ title = $n.title; link = $n.link; source = $n.source; date = $n.date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") }
+                if ($k -ge 60) { break }
+            }
+        } catch { Write-Host "    news history week $w failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+        Start-Sleep -Milliseconds 800
+    }
+    return @($all)
 }
 
 function Get-FearGreed {
@@ -143,8 +166,9 @@ foreach ($h in $holdings) {
         $n = Get-News $h.ticker $p.name
         $r.name = $p.name
         $r.news = $n.news; $r.newsErrors = $n.errors
+        $r.newsHist = Get-NewsHistory $n.q
         $note = if ($n.errors.Count) { " (skipped: $($n.errors -join ', '))" } else { '' }
-        Write-Host ("  {0} bars, {1} news{2}" -f $p.c.Count, $n.news.Count, $note)
+        Write-Host ("  {0} bars, {1} news, {2} headlines in 8 weeks{3}" -f $p.c.Count, $n.news.Count, $r.newsHist.Count, $note)
     } catch {
         $r.error = $_.Exception.Message
         Write-Host "  FAILED: $($r.error)" -ForegroundColor Red
