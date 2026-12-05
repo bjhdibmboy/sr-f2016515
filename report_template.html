@@ -562,6 +562,23 @@ function backtestTables(ES, ST, n) {
   </details>`;
 }
 
+function renderShort(r, d, T, gl, sum, cards) {
+  const n = d.c.length, i = n - 1, p = d.c[i], chg = (p / d.c[i - 1] - 1) * 100, first = d.c[0];
+  const hi = Math.max(...d.h), lo = Math.min(...d.l);
+  const g = { tone: "neutral", atone: "neutral", label: "新股，看基本面",
+    state: `上市仅 ${n} 个交易日，自首日收盘 ${f2(first)} 以来 ${P(p / first - 1)}，区间 ${f2(lo)}–${f2(hi)}`,
+    signal: "数据太短，均线、RSI、MACD 等技术指标还不可靠",
+    action: `技术面暂不给买卖建议；先控制仓位，可把上市以来低点 ${f2(lo)} 作为风险参考。`,
+    why: "技术指标至少需要几十个交易日的数据，新股早期主要由基本面、市场情绪和资金面驱动。" };
+  gl.insertAdjacentHTML("beforeend", glanceHtml(T, p, chg, d.t[i], g));
+  sum.insertAdjacentHTML("beforeend", `<tr><td><a href="#${T}"><b>${T}</b></a></td><td>${num(p)}</td><td>${pct(chg)}</td><td colspan="7" class="l muted">上市仅 ${n} 个交易日，技术指标不足</td></tr>`);
+  const news = (r.news || []).map(nw => `<li><a href="${esc(nw.link)}" target="_blank" rel="noopener">${esc(nw.title)}</a> <span class="muted">· ${esc(nw.source)}${nw.date ? " · " + fmtDate(nw.date) : ""}</span></li>`).join("") || '<li class="muted">没有取到近期新闻</li>';
+  cards.insertAdjacentHTML("beforeend", `<div class="card" id="${T}"><h2>${T} <span class="muted">${num(p)} ${pct(chg)} · ${d.t[i]}</span></h2><div class="chart"></div><h3>近期新闻</h3><ul class="news">${news}</ul></div>`);
+  const el = cards.lastElementChild.querySelector(".chart");
+  if (window.Plotly) Plotly.newPlot(el, [{ x: d.t, open: d.o, high: d.h, low: d.l, close: d.c, type: "candlestick", name: T, increasing: { line: { color: "#16a34a" } }, decreasing: { line: { color: "#dc2626" } } }],
+    { height: 360, margin: { l: 50, r: 20, t: 20, b: 30 }, xaxis: { type: "category", rangeslider: { visible: false } }, showlegend: false }, { displaylogo: false, responsive: true });
+}
+
 function render() {
   if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
   const days = REPORT.days || 180;
@@ -577,6 +594,7 @@ function render() {
   for (const r of REPORT.tickers) {
     const T = esc(r.ticker);
     const d = r.t ? clean(r) : null;
+    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, gl, sum, cards); continue; }
     if (r.error || !d || d.c.length < 80) {
       gl.insertAdjacentHTML("beforeend", `<div class="gcard"><b>${T}</b> <span class="down">行情获取失败</span></div>`);
       sum.insertAdjacentHTML("beforeend", `<tr><td>${T}</td><td colspan="9" class="l down">行情获取失败：${esc(r.error || "数据不足")}</td></tr>`);

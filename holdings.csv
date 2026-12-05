@@ -1,3 +1,7 @@
 # 每行一只股票。这个仓库是公开的，不要在这里填股数和成本价
 ticker,shares,cost
 GOOGL,,
+NVDA,,
+ANT,,
+AAPL,,
+QQQ,,
