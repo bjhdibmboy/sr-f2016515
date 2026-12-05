@@ -59,7 +59,8 @@ function Get-Prices([string]$t, [string]$rng = $Range) {
             $res = ($json | ConvertFrom-Json).chart.result[0]
             if (-not $res -or -not $res.timestamp) { throw "no data for $t" }
             $q = $res.indicators.quote[0]
-            return @{ t = @($res.timestamp); o = @($q.open); h = @($q.high); l = @($q.low); c = @($q.close); v = @($q.volume) }
+            $nm = if ($res.meta.longName) { [string]$res.meta.longName } elseif ($res.meta.shortName) { [string]$res.meta.shortName } else { '' }
+            return @{ t = @($res.timestamp); o = @($q.open); h = @($q.high); l = @($q.low); c = @($q.close); v = @($q.volume); name = $nm }
         } catch { $last = $_.Exception.Message }
     }
     throw $last
