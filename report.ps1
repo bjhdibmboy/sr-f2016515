@@ -168,7 +168,7 @@ foreach ($m in 'SPY', '^VIX', 'TLT', 'HYG', 'IEF') {
 try { $market.cnn = Get-FearGreed; Write-Host ("  CNN Fear & Greed: {0:N0} ({1})" -f $market.cnn.score, $market.cnn.rating) }
 catch { Write-Host "  CNN Fear & Greed unavailable, using own index only" }
 
-$data = [ordered]@{ generated = (Get-Date).ToString('yyyy-MM-dd HH:mm'); days = $Days; demo = $false; benchmark = $bench; market = $market; tickers = @($results) }
+$data = [ordered]@{ generated = (Get-Date).ToString('yyyy-MM-dd HH:mm'); days = $Days; demo = $false; repo = $env:GITHUB_REPOSITORY; benchmark = $bench; market = $market; tickers = @($results) }
 $json = $data | ConvertTo-Json -Depth 8 -Compress
 $json = $json.Replace('</', '<\/')   # keep JSON safe inside a script tag
 
@@ -176,6 +176,30 @@ $tpl = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'report_template.html'), 
 $html = $tpl.Replace('/*__DATA__*/null', $json)
 [IO.File]::WriteAllText($Out, $html, (New-Object Text.UTF8Encoding($false)))
 Write-Host "Report written: $Out" -ForegroundColor Green
+
+# ---- symbol list for the in-page search box (cloud build only) ----
+if ($env:GITHUB_ACTIONS) {
+    try {
+        $sym = [ordered]@{}
+        foreach ($u in 'https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt', 'https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt') {
+            $rows = (Get-Text $u) -split "`r?`n"
+            $hdr = $rows[0].Split('|')
+            $iS = [Array]::IndexOf($hdr, 'Symbol'); if ($iS -lt 0) { $iS = [Array]::IndexOf($hdr, 'ACT Symbol') }
+            $iN = [Array]::IndexOf($hdr, 'Security Name'); $iT = [Array]::IndexOf($hdr, 'Test Issue'); $iE = [Array]::IndexOf($hdr, 'ETF')
+            foreach ($line in $rows[1..($rows.Count - 1)]) {
+                $f = $line.Split('|'); if ($f.Count -le $iN -or $line.StartsWith('File Creation')) { continue }
+                if ($iT -ge 0 -and $f[$iT] -eq 'Y') { continue }
+                $t = $f[$iS].Trim(); if (-not $t -or $t -match '[\$\^]') { continue }
+                $t = $t.Replace('.', '-')
+                $nm = ($f[$iN] -replace '\s+-\s+.*$', '' -replace ' (Common Stock|Ordinary Shares|American Depositary Shares).*$', '').Trim()
+                if (-not $sym.Contains($t)) { $sym[$t] = @($t, $nm, $(if ($iE -ge 0 -and $f[$iE] -eq 'Y') { 1 } else { 0 })) }
+            }
+        }
+        $symOut = Join-Path (Split-Path $Out -Parent) 'symbols.json'
+        [IO.File]::WriteAllText($symOut, (@($sym.Values) | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+        Write-Host "Symbol list: $($sym.Count) symbols"
+    } catch { Write-Host "  symbol list unavailable: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
 
 if ($CopyTo) {
     try {

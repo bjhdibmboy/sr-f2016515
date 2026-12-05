@@ -765,11 +765,187 @@ function renderShort(r, d, T, tiles, stocks) {
     { height: 320, margin: { l: 45, r: 10, t: 10, b: 30 }, xaxis: { type: "category", rangeslider: { visible: false }, nticks: 6 }, showlegend: false }, { displaylogo: false, responsive: true });
 }
 
+// ================= 缠论（简化的程序化实现） =================
+// 1) K 线包含处理 2) 分型 3) 笔（新笔：两个分型之间至少隔 1 根独立 K 线）4) 线段（特征序列分型，简化）
+// 5) 笔中枢（连续三笔重叠区间）6) 背驰（MACD 柱面积比较）7) 一二三类买卖点
+function chanCore(d, I, a, b) {
+  // a..b 为原始 K 线下标范围（含）
+  const M = [];
+  for (let i = a; i <= b; i++) {
+    const h = d.h[i], l = d.l[i];
+    const last = M[M.length - 1];
+    if (last && ((h <= last.h && l >= last.l) || (h >= last.h && l <= last.l))) {
+      const prev = M[M.length - 2], up = !prev || last.h >= prev.h;
+      if (up) { if (h > last.h) last.hi = i; if (l > last.l) last.li = i; last.h = Math.max(last.h, h); last.l = Math.max(last.l, l); }
+      else { if (h < last.h) last.hi = i; if (l < last.l) last.li = i; last.h = Math.min(last.h, h); last.l = Math.min(last.l, l); }
+      last.i1 = i;
+    } else M.push({ h, l, i0: i, i1: i, hi: i, li: i });
+  }
+  // 分型 → 笔端点
+  const E = [];
+  for (let j = 1; j < M.length - 1; j++) {
+    const p = M[j - 1], m = M[j], q = M[j + 1];
+    let F = null;
+    if (m.h > p.h && m.h > q.h) F = { type: "top", j, price: m.h, idx: m.hi, conf: q.i0 };
+    else if (m.l < p.l && m.l < q.l) F = { type: "bot", j, price: m.l, idx: m.li, conf: q.i0 };
+    if (!F) continue;
+    const L = E[E.length - 1];
+    if (!L) { E.push(F); continue; }
+    if (F.type === L.type) { if (F.type === "top" ? F.price > L.price : F.price < L.price) E[E.length - 1] = F; }
+    else if (F.j - L.j >= 4 && (F.type === "top" ? F.price > L.price : F.price < L.price)) E.push(F);
+  }
+  const bis = [];
+  for (let k = 1; k < E.length; k++) {
+    const s = E[k - 1], e = E[k], up = e.type === "top";
+    let area = 0; for (let i = s.idx + 1; i <= e.idx; i++) { const v = I.hist[i]; if (v != null && (up ? v > 0 : v < 0)) area += Math.abs(v); }
+    bis.push({ dir: up ? "up" : "down", sIdx: s.idx, eIdx: e.idx, start: s.price, end: e.price, high: Math.max(s.price, e.price), low: Math.min(s.price, e.price), area, k });
+  }
+  // 笔中枢
+  const Z = [];
+  for (let k = 0; k + 2 < bis.length;) {
+    const t3 = bis.slice(k, k + 3), zg = Math.min(...t3.map(x => x.high)), zd = Math.max(...t3.map(x => x.low));
+    if (zg > zd) {
+      const z = { zg, zd, gg: Math.max(...t3.map(x => x.high)), dd: Math.min(...t3.map(x => x.low)), sIdx: t3[0].sIdx, eIdx: t3[2].eIdx, k0: k, k1: k + 2 };
+      let m = k + 3;
+      while (m < bis.length - 1 && bis[m].low <= zg && bis[m].high >= zd) { z.eIdx = bis[m].eIdx; z.k1 = m; z.gg = Math.max(z.gg, bis[m].high); z.dd = Math.min(z.dd, bis[m].low); m++; }
+      Z.push(z); k = m;
+    } else k++;
+  }
+  // 线段（特征序列顶/底分型，简化：不做特征序列包含处理）
+  const S = [];
+  for (let s = 0; s + 2 < bis.length;) {
+    const dir = bis[s].dir; let endK = -1;
+    for (let q = s + 3; q + 2 < bis.length; q += 2) {
+      const A = bis[q - 2], B = bis[q], C = bis[q + 2];
+      if (dir === "up" ? (B.high > A.high && B.high > C.high) : (B.low < A.low && B.low < C.low)) { endK = q - 1; break; }
+    }
+    if (endK < 0) {
+      // 未完成的最后一段：到目前为止的最高/最低点
+      let best = s; for (let q = s; q < bis.length; q += 2) if (dir === "up" ? bis[q].end > bis[best].end : bis[q].end < bis[best].end) best = q;
+      if (best - s >= 2) S.push({ dir, sIdx: bis[s].sIdx, start: bis[s].start, eIdx: bis[best].eIdx, end: bis[best].end, open: true });
+      break;
+    }
+    S.push({ dir, sIdx: bis[s].sIdx, start: bis[s].start, eIdx: bis[endK].eIdx, end: bis[endK].end });
+    s = endK + 1;
+  }
+  return { M, E, bis, Z, S, hist: I.hist };
+}
+
+// 在“最后一个端点刚被确认”的那一刻判断买卖点（只用当时已知的数据）
+function chanPointAt(C, mem) {
+  const { E, bis, Z } = C; const n = bis.length; if (n < 4) return null;
+  const last = bis[n - 1], prev = bis[n - 2], E1 = E[E.length - 1];
+  const buy = last.dir === "down", tp = buy ? "买" : "卖";
+  // 已完成的最近中枢（不包含最后两笔）
+  const zs = Z.filter(z => z.k1 <= n - 2), z = zs[zs.length - 1];
+  const out = [];
+  if (z) {
+    // 三买/三卖：上一笔离开中枢，这一笔回抽不回中枢
+    if (z.k1 >= n - 3) {
+      if (buy && prev.end > z.zg && last.end > z.zg) out.push({ t: 3, why: `离开中枢 ${f2(z.zd)}–${f2(z.zg)} 后回踩不进中枢（低点 ${f2(last.end)} > 上沿 ${f2(z.zg)}）` });
+      if (!buy && prev.end < z.zd && last.end < z.zd) out.push({ t: 3, why: `跌破中枢 ${f2(z.zd)}–${f2(z.zg)} 后反抽回不到中枢（高点 ${f2(last.end)} < 下沿 ${f2(z.zd)}）` });
+    }
+    // 一买/一卖：中枢之后同向创新低/新高，但 MACD 面积比进入中枢那一笔小（背驰）
+    const entry = bis.slice(0, z.k0 + 1).reverse().find(x => x.dir === last.dir);
+    if (entry && entry.area > 0) {
+      // 离开中枢后的整段（c 段）与进入中枢那一段（a 段）比较 MACD 柱面积
+      let cA = 0; for (let i = Math.min(z.eIdx, last.sIdx) + 1; i <= last.eIdx; i++) { const v = C.hist[i]; if (v != null && (buy ? v < 0 : v > 0)) cA += Math.abs(v); }
+      const ratio = cA / entry.area;
+      if (buy && last.end < z.dd && last.end < entry.end && ratio < 0.8) out.push({ t: 1, why: `跌破中枢后再创新低 ${f2(last.end)}，但这一段下跌的 MACD 绿柱面积只有进入中枢那段下跌的 ${(ratio * 100).toFixed(0)}%（底背驰）`, bc: ratio });
+      if (!buy && last.end > z.gg && last.end > entry.end && ratio < 0.8) out.push({ t: 1, why: `突破中枢后再创新高 ${f2(last.end)}，但这一段上涨的 MACD 红柱面积只有进入中枢那段上涨的 ${(ratio * 100).toFixed(0)}%（顶背驰）`, bc: ratio });
+    }
+  }
+  // 二买/二卖：一买之后的第一次回踩不破一买低点
+  const p1 = E[E.length - 3];
+  if (p1 && mem[(buy ? "b" : "s") + p1.idx] && (buy ? E1.price > p1.price : E1.price < p1.price) && !(delete mem[(buy ? "b" : "s") + p1.idx] && false)) out.push({ t: 2, why: `${buy ? "一买" : "一卖"}（${f2(p1.price)}）之后第一次${buy ? "回踩没有跌破" : "反弹没有突破"}它` });
+  // 同一个拐点被更低/更高的点替换时，同类买卖点不重复报
+  const E2 = E[E.length - 2], fresh = out.filter(o => { const k = `f${o.t}${buy ? "b" : "s"}${E2 ? E2.idx : -1}`; if (mem[k]) return false; mem[k] = 1; return true; });
+  out.length = 0; out.push(...fresh);
+  if (!out.length) return null;
+  for (const o of out) if (o.t === 1) mem[(buy ? "b" : "s") + E1.idx] = 1;
+  return { buy, tp, pts: out, idx: E1.idx, price: E1.price };
+}
+
+// 逐日只用当时数据重算，得到“当时就能看到”的买卖点（用于回测，不偷看未来）
+function chanSignals(d, I, W = 260) {
+  const n = d.c.length, mem = {}, sig = [];
+  const start = Math.min(n - 1, 120);
+  let lastConf = -1;
+  for (let t = start; t < n; t++) {
+    const C = chanCore(d, I, Math.max(0, t - W), t);
+    const E1 = C.E[C.E.length - 1];
+    if (!E1 || E1.conf !== t || E1.conf === lastConf) continue;
+    lastConf = t;
+    const P0 = chanPointAt(C, mem);
+    if (P0) for (const p of P0.pts) sig.push({ i: t, buy: P0.buy, t: p.t, why: p.why, at: P0.idx, price: P0.price });
+  }
+  return sig;
+}
+
+function chanDefs(d, I) {
+  const sig = chanSignals(d, I);
+  const mk = (buy, t) => { const set = new Set(sig.filter(s => s.buy === buy && s.t === t).map(s => s.i)); return set; };
+  const defs = [];
+  for (const t of [1, 2, 3]) for (const buy of [true, false]) {
+    const set = mk(buy, t);
+    defs.push({ id: `chan${t}${buy ? "b" : "s"}`, name: `缠论${["", "一", "二", "三"][t]}${buy ? "买" : "卖"}`, tone: buy ? "bull" : "bear", f: i => set.has(i), chan: true });
+  }
+  return { defs, sig };
+}
+
+function chanRead(d, I, ES, sig) {
+  const n = d.c.length, p = d.c[n - 1];
+  const C = chanCore(d, I, Math.max(0, n - 700), n - 1);
+  const { bis, Z, S } = C;
+  if (bis.length < 3) return { html: '<p class="muted">数据不足，画不出笔。</p>', C, text: "" };
+  const lb = bis[bis.length - 1], z = Z[Z.length - 1], z0 = Z[Z.length - 2], seg = S[S.length - 1];
+  const L = [], Tx = [];
+  const D = i => d.t[i];
+  // 当前笔
+  const afterUp = lb.dir === "up";
+  const ext = afterUp ? Math.min(...d.l.slice(lb.eIdx + 1)) : Math.max(...d.h.slice(lb.eIdx + 1));
+  const lastLine = `最后确认的一笔是<b>${afterUp ? "向上笔" : "向下笔"}</b>：${D(lb.sIdx)} ${f2(lb.start)} → ${D(lb.eIdx)} ${f2(lb.end)}（${P(lb.end / lb.start - 1)}）。之后正在走一笔${afterUp ? "向下" : "向上"}的笔（还没完成${isFinite(ext) && lb.eIdx < n - 1 ? `，目前${afterUp ? "最低" : "最高"} ${f2(ext)}` : ""}）。`;
+  L.push(lastLine); Tx.push(lastLine.replace(/<[^>]+>/g, ""));
+  if (seg) { const t = `最近的线段${seg.open ? "（未完成）" : ""}是<b>${seg.dir === "up" ? "上涨段" : "下跌段"}</b>：${D(seg.sIdx)} ${f2(seg.start)} → ${D(seg.eIdx)} ${f2(seg.end)}。线段比笔级别高，代表这一波的大方向。`; L.push(t); Tx.push(t.replace(/<[^>]+>/g, "")); }
+  if (z) {
+    const pos = p > z.zg ? "above" : p < z.zd ? "below" : "in";
+    const trend = z0 ? (z.zd > z0.zg ? "上移（中枢一个比一个高，是上涨趋势）" : z.zg < z0.zd ? "下移（中枢一个比一个低，是下跌趋势）" : "和前一个中枢重叠（盘整，没有趋势）") : "";
+    const t = `最近的中枢区间 <b>${f2(z.zd)}–${f2(z.zg)}</b>（${D(z.sIdx)} 至 ${D(z.eIdx)}${trend ? "，" + trend : ""}）。现价 ${f2(p)} 在中枢<b>${pos === "above" ? "上方" : pos === "below" ? "下方" : "里面"}</b>：` +
+      (pos === "above" ? `强势。缠论看点是回踩：回踩不跌回 ${f2(z.zg)} 就是三买（最强的买点）；跌回中枢说明突破失败，回到震荡。`
+        : pos === "below" ? `弱势。反弹到 ${f2(z.zd)} 以下就掉头是三卖（最该走的卖点）；能重新站回中枢，说明跌破是假的。`
+          : `震荡。中枢就是多空拉锯区，上沿 ${f2(z.zg)} 是阻力、下沿 ${f2(z.zd)} 是支撑，等它选方向：向上离开再回踩不破＝三买，向下离开再反抽不回＝三卖。`);
+    L.push(t); Tx.push(t.replace(/<[^>]+>/g, ""));
+  } else { L.push("最近没有形成中枢（走势很单边）。"); Tx.push("最近没有形成中枢。"); }
+  // 背驰（当前同向两笔比较）
+  const same = bis.filter(x => x.dir === lb.dir), a2 = same[same.length - 1], a1 = same[same.length - 2];
+  if (a1 && a2 && a1.area > 0) {
+    const newEx = lb.dir === "down" ? a2.end < a1.end : a2.end > a1.end, r = a2.area / a1.area;
+    const t = newEx ? (r < 0.8 ? `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}比较：价格创了新${lb.dir === "down" ? "低" : "高"}，但 MACD 面积只有前一笔的 ${(r * 100).toFixed(0)}%，<b>有背驰迹象</b>，${lb.dir === "down" ? "下跌力量在衰竭" : "上涨力量在衰竭"}。`
+      : `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}比较：价格创了新${lb.dir === "down" ? "低" : "高"}，MACD 面积是前一笔的 ${(r * 100).toFixed(0)}%，<b>没有背驰</b>，力量还在。`)
+      : `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}没有创新${lb.dir === "down" ? "低" : "高"}，谈不上背驰。`;
+    L.push(t); Tx.push(t.replace(/<[^>]+>/g, ""));
+  }
+  // 最近买卖点 + 该股历史有效性
+  const recent = sig.slice(-4).reverse();
+  const stat = (buy, t) => ES.rows.find(r => r.id === `chan${t}${buy ? "b" : "s"}`);
+  const judge = r => !r || r.n < 5 ? "样本太少，无法判断" : (r.tone === "bull" ? r.edge20 > 0.01 : r.edge20 < -0.01) ? `在这只股票上<b class="${r.tone === "bull" ? "up" : "down"}">历史有效</b>（${r.n} 次，之后 20 日平均 ${P(r.avg20)}，比平时 ${P(r.edge20)}）` : `在这只股票上<b>历史无效</b>（${r.n} 次，之后 20 日平均 ${P(r.avg20)}，比平时 ${P(r.edge20)}）`;
+  if (recent.length) {
+    const t = "最近出现的买卖点（当时就能看到的，不是事后画的）：<ul class=\"news\">" + recent.map(s => `<li><b class="${s.buy ? "up" : "down"}">${["", "一", "二", "三"][s.t]}${s.buy ? "买" : "卖"}</b> ${D(s.i)} 确认（拐点 ${D(s.at)} ${f2(s.price)}，${n - 1 - s.i} 天前）：${esc(s.why)}。该信号${judge(stat(s.buy, s.t))}</li>`).join("") + "</ul>";
+    L.push(t); Tx.push("最近买卖点：" + recent.map(s => `${["", "一", "二", "三"][s.t]}${s.buy ? "买" : "卖"} ${D(s.i)}（${n - 1 - s.i}天前，拐点 ${f2(s.price)}）：${s.why}`).join("；"));
+  }
+  const tb = ["1b", "2b", "3b", "1s", "2s", "3s"].map(k => ES.rows.find(r => r.id === "chan" + k)).filter(Boolean);
+  const tbl = `<div class="scroll"><table class="small"><tr><th class="l">买卖点</th><th>次数</th><th>20日平均</th><th>20日上涨概率</th><th>20日超额</th><th class="l">结论</th></tr>${tb.map(r => `<tr><td>${esc(r.name)}</td><td>${r.n}</td><td class="${cls(r.avg20)}">${P(r.avg20)}</td><td>${r.win20 == null ? "-" : (r.win20 * 100).toFixed(0) + "%"}</td><td class="${cls(r.edge20)}">${P(r.edge20)}</td><td class="l">${r.n < 5 ? "样本少" : (r.tone === "bull" ? r.edge20 > 0.01 : r.edge20 < -0.01) ? "有效" : "无效"}</td></tr>`).join("")}</table></div>`;
+  Tx.push("缠论买卖点在该股的历史回测：" + tb.map(r => `${r.name} ${r.n}次 20日超额 ${P(r.edge20)}`).join("；"));
+  const html = `<div class="interp">${L.map(x => `<p>${x}</p>`).join("")}</div><div class="ptitle">缠论买卖点在 ${ES.years.toFixed(0)} 年历史里的表现</div>${tbl}
+    <p class="muted">说明：缠论原本靠人工画，同一张图不同人画法会不一样。这里用的是程序化的简化版（日线、包含处理、新笔规则、笔中枢、MACD 面积判断背驰），和你在别的软件上看到的可能不完全一致。买卖点只用当时已有的数据判断，所以回测没有“偷看未来”。缠论买卖点只作参考，不计入上面的综合评分；在工作台勾选「缠论」可以看到笔、线段、中枢和买卖点。</p>`;
+  return { html, C, text: Tx.join("\n") };
+}
+
 // ================= 图表工作台 =================
 const CTX = {}; let MKT = null;
 const WB = { t: null, tf: "1Y", ind: new Set(["MA20", "MA50", "MA200", "SIG", "VOL", "MACD", "RSI"]), cmp: false, cmpSet: new Set() };
 const TFS = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252], ["3Y", 756], ["5Y", 1260], ["全部", 1e9]];
-const INDS = [["MA20", "MA20"], ["MA50", "MA50"], ["MA200", "MA200"], ["BB", "布林带"], ["ST", "Supertrend"], ["LV", "支撑/阻力"], ["SIG", "有效信号"], ["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
+const INDS = [["MA20", "MA20"], ["MA50", "MA50"], ["MA200", "MA200"], ["BB", "布林带"], ["ST", "Supertrend"], ["LV", "支撑/阻力"], ["SIG", "有效信号"], ["CHAN", "缠论"], ["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
 const isWide = () => window.innerWidth >= 900;
 
 function wbInit() {
@@ -779,7 +955,7 @@ function wbInit() {
   WB.cmpSet = new Set(ks.filter(k => !CTX[k].mkt).slice(0, 6));
   const ctl = document.getElementById("wbctl");
   ctl.addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
+    const b = e.target.closest("button"); if (!b || (b.dataset.m == null && !b.dataset.tf)) return;
     if (b.dataset.m != null) WB.cmp = b.dataset.m === "1";
     if (b.dataset.tf) WB.tf = b.dataset.tf;
     wbCtl(); wbDraw();
@@ -803,7 +979,8 @@ function wbCtl() {
     ${WB.cmp ? `<span class="grp"><span class="lab">对比</span>${ks.map(k => `<label><input type="checkbox" data-c="${esc(k)}" ${WB.cmpSet.has(k) ? "checked" : ""}> ${esc(k)}</label>`).join("")}</span>`
       : `<span class="grp"><span class="lab">股票</span><select id="wbt">${ks.map(k => `<option value="${esc(k)}" ${k === WB.t ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></span>`}
     <span class="grp"><span class="lab">时间</span>${TFS.map(([k]) => btn("tf", k, k === WB.tf, k)).join("")}</span></div>
-    ${WB.cmp ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}`;
+    ${WB.cmp ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}${mgHtml()}`;
+  mgBind();
 }
 
 function wbDraw() {
@@ -850,6 +1027,21 @@ function wbSingle(el) {
     }
     sigNote = good.length ? `三角形 = 在 ${esc(WB.t)} 上历史有效的信号（${good.map(g => esc(g.name.replace(/（.*?）/g, ""))).join("、")}），无效的不画，免得干扰。` : `${esc(WB.t)} 没有历史上稳定有效的单一信号，所以不画买卖点。`;
   }
+  if (on("CHAN") && C.chan) {
+    const { bis, Z, S } = C.chan.C, inWin = i => i >= s;
+    const clipY = g => g.sIdx >= s ? g.start : g.start + (g.end - g.start) * (s - g.sIdx) / (g.eIdx - g.sIdx);
+    const bx = [], by = []; bis.filter(b => inWin(b.eIdx)).forEach((b, k) => { if (!k) { bx.push(d.t[Math.max(b.sIdx, s)]); by.push(clipY(b)); } bx.push(d.t[b.eIdx]); by.push(b.end); });
+    T.push({ x: bx, y: by, type: "scatter", mode: "lines+markers", name: "笔", line: { color: "#0f172a", width: 1.2 }, marker: { size: 4 }, connectgaps: true, hoverinfo: "skip" });
+    const sx = [], sy = []; S.filter(g => inWin(g.eIdx)).forEach((g, k) => { if (!k) { sx.push(d.t[Math.max(g.sIdx, s)]); sy.push(clipY(g)); } sx.push(d.t[g.eIdx]); sy.push(g.end); });
+    T.push({ x: sx, y: sy, type: "scatter", mode: "lines", name: "线段", line: { color: "#db2777", width: 2.6 }, connectgaps: true, hoverinfo: "skip" });
+    Z.filter(z => inWin(z.eIdx)).forEach(z => shapes.push({ type: "rect", xref: "x", yref: "y", x0: d.t[Math.max(z.sIdx, s)], x1: d.t[z.eIdx], y0: z.zd, y1: z.zg, fillcolor: "rgba(245,158,11,0.15)", line: { color: "#f59e0b", width: 1 } }));
+    const sg = (C.chanSig || []).filter(x => x.i >= s);
+    for (const buy of [true, false]) {
+      const g = sg.filter(x => x.buy === buy); if (!g.length) continue;
+      T.push({ x: g.map(x => d.t[x.i]), y: g.map(x => buy ? d.l[x.i] * 0.97 : d.h[x.i] * 1.03), text: g.map(x => ["", "一", "二", "三"][x.t] + (buy ? "买" : "卖")), customdata: g.map(x => x.why), type: "scatter", mode: "markers+text", textposition: buy ? "bottom center" : "top center", textfont: { size: 11, color: buy ? up : dn },
+        name: buy ? "缠论买点" : "缠论卖点", hovertemplate: "%{text}：%{customdata}<extra></extra>", marker: { symbol: buy ? "star-triangle-up" : "star-triangle-down", size: 11, color: buy ? up : dn } });
+    }
+  }
   if (on("LV")) {
     const L = levels(d, I);
     L.sup.slice(0, 3).forEach(([nm, v]) => { hline("y", v, up, "dash"); ann.push({ xref: "paper", x: 0, xanchor: "left", yref: "y", y: v, yanchor: "top", text: `支撑 ${f2(v)} ${nm}`, showarrow: false, font: { size: 10, color: up }, bgcolor: "rgba(255,255,255,.7)" }); });
@@ -881,8 +1073,9 @@ function wbSingle(el) {
     for (let i = s; i < n; i++) if (d.t[i] >= A0 && d.t[i] <= B0) { lo = Math.min(lo, d.l[i]); hi = Math.max(hi, d.h[i]); }
     if (isFinite(lo)) { const pad = (hi - lo) * 0.06; Plotly.relayout(el, { "yaxis.range": [lo - pad, hi + pad] }); }
   });
+  const chanNote = on("CHAN") && C.chan ? "缠论：黑细线是笔，粉粗线是线段，橙色方框是中枢，带字的星形是当时就能确认的买卖点（标在确认那天）。" : "";
   const shortNote = C.short ? `${esc(WB.t)} 上市时间短，只显示 K 线和成交量。` : "";
-  document.getElementById("wbnote").innerHTML = [shortNote, sigNote, isWide() ? "提示：框选放大后价格轴会自动适配；双击图表恢复。点图例可以隐藏某条线。" : "提示：手机上单指拖动平移，电脑上打开功能更全。"].filter(Boolean).join(" ");
+  document.getElementById("wbnote").innerHTML = [shortNote, chanNote, sigNote, isWide() ? "提示：框选放大后价格轴会自动适配；双击图表恢复。点图例可以隐藏某条线。" : "提示：手机上单指拖动平移，电脑上打开功能更全。"].filter(Boolean).join(" ");
 }
 
 function wbCompare(el) {
@@ -989,6 +1182,7 @@ function ctxText() {
       L.push(`策略回测（总收益/年化/最大回撤/夏普/当前）：${C.ST.map(s => `${s.name} ${P(s.total)}/${P(s.cagr)}/${P(s.mdd)}/${f2(s.sharpe)}/${s.curPos ? "持有" : "空仓"}`).join("；")}`);
       L.push(`最近 60 个交易日收盘：${d.t.slice(-60).map((t, j) => `${t.slice(5)} ${f2(d.c[n - 60 + j])}`).join("，")}`);
     }
+    if (C.chan) L.push(`缠论（程序化简化版，不计入综合评分）：\n${C.chan.text}`);
     if (C.newsNote) L.push(C.newsNote);
     const nw = C.news.slice(0, 10);
     L.push(`近期新闻标题：${nw.length ? "\n" + nw.map(x => `- ${x.title}（${x.source || ""}${x.date ? "，" + fmtDate(x.date) : ""}）`).join("\n") : "无"}`);
@@ -1091,6 +1285,145 @@ function apiErr(status, raw) {
   return `出错了（${status || "流"}）：${String(msg).slice(0, 300)}`;
 }
 
+// ================= 股票搜索 + 增删（写回 GitHub 仓库里的 holdings.csv） =================
+// GitHub token 只保存在本浏览器 localStorage，直接发给 api.github.com。
+const GH_LS = "gh_token";
+const MG = { msg: "", syms: null, loading: null, queue: Promise.resolve(), pending: [] };
+const repoName = () => (REPORT && REPORT.repo) || (location.hostname.endsWith(".github.io") ? `${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}` : "");
+
+function loadSyms() {
+  if (MG.syms || MG.loading) return MG.loading;
+  MG.loading = fetch("symbols.json", { cache: "force-cache" }).then(r => r.ok ? r.json() : []).catch(() => []).then(j => (MG.syms = j));
+  return MG.loading;
+}
+function searchSyms(q) {
+  q = q.trim().toUpperCase(); if (!q) return [];
+  const own = Object.keys(CTX).filter(k => k.includes(q)).map(k => [k, (CTX[k].r && CTX[k].r.name) || "", 0, true]);
+  const L = MG.syms || [], ex = [], pre = [], nm = [];
+  for (const s of L) {
+    if (s[0] === q) ex.push(s); else if (s[0].startsWith(q)) pre.push(s); else if (q.length >= 3 && String(s[1]).toUpperCase().includes(q)) nm.push(s);
+    if (pre.length > 30 && nm.length > 30) break;
+  }
+  const out = [...own, ...ex, ...pre.sort((a, b) => a[0].length - b[0].length), ...nm].filter((s, i, a) => a.findIndex(x => x[0] === s[0]) === i).slice(0, 10);
+  if (!out.length && /^[A-Z0-9.\-^=]{1,10}$/.test(q)) out.push([q.replace(".", "-"), "（列表里没有，仍可尝试添加）", 0]);
+  return out;
+}
+
+function setMsg(h) { MG.msg = h; const el = document.getElementById("mgmsg"); if (el) el.innerHTML = h; }
+function mgHtml() {
+  const mine = Object.keys(CTX).filter(k => !CTX[k].mkt);
+  return `<div class="wbbar" id="mg"><span class="grp"><span class="lab">我的股票</span>${mine.map(k => `<span class="tag neutral">${esc(k)} <a href="#" data-rm="${esc(k)}" title="从列表删除">✕</a></span>`).join("")}</span>
+    <span class="grp" style="position:relative"><input id="mgq" placeholder="搜索代码或公司名，如 TSLA / tesla" autocomplete="off" style="font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;min-width:230px">
+    <div id="mglist" style="position:absolute;top:100%;left:0;z-index:20;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);min-width:320px;display:none"></div></span></div>
+    <div id="mgmsg" class="muted">${MG.msg}</div>`;
+}
+
+function mgBind() {
+  const q = document.getElementById("mgq"), list = document.getElementById("mglist"); if (!q) return;
+  const show = () => {
+    const r = searchSyms(q.value);
+    list.innerHTML = r.map(s => `<div data-pick="${esc(s[0])}" style="padding:6px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--line)"><b>${esc(s[0])}</b> <span class="muted">${esc(s[1])}${s[2] ? " · ETF" : ""}</span>${s[3] ? ' <span class="up">已在列表</span>' : ""}</div>`).join("")
+      || (q.value.trim() ? `<div class="muted" style="padding:6px 10px">${MG.syms ? "没找到" : "加载股票列表中…"}</div>` : "");
+    list.style.display = list.innerHTML ? "block" : "none";
+  };
+  q.addEventListener("focus", () => loadSyms().then(show));
+  q.addEventListener("input", show);
+  q.addEventListener("keydown", e => { if (e.key === "Enter") { const f = list.querySelector("[data-pick]"); if (f) pick(f.dataset.pick); } });
+  q.addEventListener("blur", () => setTimeout(() => list.style.display = "none", 200));
+  list.addEventListener("mousedown", e => { const it = e.target.closest("[data-pick]"); if (it) { e.preventDefault(); pick(it.dataset.pick); } });
+  document.getElementById("mgmsg").addEventListener("click", e => { const b = e.target.closest("[data-add]"); if (b) mgAsk(b.dataset.add, true); });
+  document.getElementById("mg").addEventListener("click", e => { const a = e.target.closest("[data-rm]"); if (!a) return; e.preventDefault(); mgAsk(a.dataset.rm, false); });
+  function pick(t) {
+    list.style.display = "none"; q.value = "";
+    if (CTX[t]) { WB.cmp = false; WB.t = t; wbCtl(); wbDraw(); return; }
+    const s = (MG.syms || []).find(x => x[0] === t);
+    setMsg(`<b>${esc(t)}</b>${s ? "（" + esc(s[1]) + "）" : ""} 还不在你的列表里。网页上的行情是云端定时生成的，添加后云端会重新生成一次（约 3 分钟）。 <button class="pri" data-add="${esc(t)}" style="font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer">添加 ${esc(t)}</button>`);
+  }
+}
+
+function mgAsk(t, add) {
+  const tok = lsGet(GH_LS), msg = document.getElementById("mgmsg");
+  if (!tok) { mgTokenUi(t, add); return; }
+  if (!add && !confirmBox(t)) return;
+  mgRun(t, add);
+}
+function confirmBox(t) {
+  // 不用浏览器原生弹窗：第一次点 ✕ 只提示，再点一次才删
+  if (MG.armed === t) { MG.armed = null; return true; }
+  MG.armed = t; setMsg(`再点一次 ${esc(t)} 旁边的 ✕ 确认删除。`); return false;
+}
+
+function mgTokenUi(t, add) {
+  const repo = repoName();
+  setMsg(`<div class="panel" style="margin:6px 0"><b>第一次增删股票，需要一个只能改这个仓库的 GitHub 授权（token）</b>
+    <ol style="margin:6px 0;padding-left:20px;font-size:14px">
+    <li>打开 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → 新建 Fine-grained token</a></li>
+    <li>Token name 随便填（如 stock），Expiration 选 1 年或自定义</li>
+    <li>Repository access 选 <b>Only select repositories</b>，只勾 <b>${esc(repo.split("/")[1] || "你的报告仓库")}</b></li>
+    <li>Permissions → Repository permissions → <b>Contents</b> 选 <b>Read and write</b>（其它都不用动）</li>
+    <li>点 Generate token，复制以 <code>github_pat_</code> 开头的字符串，粘贴到下面</li></ol>
+    <div class="row" style="display:flex;gap:6px;flex-wrap:wrap"><input type="password" id="ghin" placeholder="github_pat_..." autocomplete="off" style="flex:1;min-width:220px;font:inherit;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px">
+    <button id="ghsave" style="font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer">保存并${add ? "添加 " : "删除 "}${esc(t)}</button></div>
+    <div class="muted">token 只存在这台设备的浏览器里，只能改这一个仓库的文件。不用了可以在 GitHub 的同一页面删掉它。</div></div>`);
+  document.getElementById("ghsave").onclick = () => {
+    const v = document.getElementById("ghin").value.trim();
+    if (!/^(github_pat_|ghp_)/.test(v)) { document.getElementById("ghin").style.borderColor = "var(--dn)"; return; }
+    lsSet(GH_LS, v); mgRun(t, add);
+  };
+}
+
+const b64d = c => new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\s/g, "")), ch => ch.charCodeAt(0)));
+const b64e = t => { const u = new TextEncoder().encode(t); let s = ""; for (const x of u) s += String.fromCharCode(x); return btoa(s); };
+
+function mgRun(t, add) {
+  const msg = document.getElementById("mgmsg");
+  setMsg(`正在${add ? "添加" : "删除"} ${esc(t)}…`);
+  MG.queue = MG.queue.then(() => ghEditHoldings(t, add)).then(sha => {
+    if (!sha) { setMsg(`${esc(t)} ${add ? "已经在列表里了" : "不在列表里"}。`); return; }
+    MG.pending.push((add ? "+" : "−") + t);
+    setMsg(`已提交：${esc(MG.pending.join("  "))}。云端正在重新生成报告，完成后这里会提示你刷新（约 3 分钟）。`);
+    mgWatch(sha);
+  }).catch(e => {
+    setMsg(`<span class="down">${esc(e.message)}</span>`);
+    if (/401|Bad credentials/i.test(e.message)) { lsSet(GH_LS, ""); setMsg(MG.msg + " token 无效或已过期，已清除，请重新设置。"); }
+  });
+}
+
+async function ghEditHoldings(t, add) {
+  const repo = repoName(); if (!repo) throw new Error("不知道报告仓库在哪（本地打开的页面不能增删股票）。");
+  const H = { Authorization: "Bearer " + lsGet(GH_LS), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  const url = `https://api.github.com/repos/${repo}/contents/holdings.csv`;
+  for (let k = 0; k < 2; k++) {
+    const g = await fetch(url + "?ref=main&t=" + Date.now(), { headers: H, cache: "no-store" });
+    if (!g.ok) throw new Error(`读取 holdings.csv 失败（${g.status}）${g.status === 404 ? "：token 没有这个仓库的权限" : ""}`);
+    const j = await g.json(), txt = b64d(j.content), nl = txt.includes("\r\n") ? "\r\n" : "\n";
+    const lines = txt.split(/\r?\n/), has = lines.some(l => l.split(",")[0].trim().toUpperCase() === t);
+    if (add === has) return null;
+    let out;
+    if (add) { while (lines.length && !lines[lines.length - 1].trim()) lines.pop(); lines.push(`${t},,`); out = lines.join(nl) + nl; }
+    else out = lines.filter(l => l.split(",")[0].trim().toUpperCase() !== t).join(nl);
+    const p = await fetch(url, { method: "PUT", headers: H, body: JSON.stringify({ message: `${add ? "Add" : "Remove"} ${t} (from dashboard)`, content: b64e(out), sha: j.sha, branch: "main" }) });
+    if (p.status === 409 && k === 0) { await new Promise(r => setTimeout(r, 2000)); continue; }
+    if (!p.ok) { const e = await p.text(); throw new Error(`保存失败（${p.status}）：${p.status === 403 ? "token 没有写权限，检查 Contents 是否选了 Read and write" : e.slice(0, 200)}`); }
+    return (await p.json()).commit.sha;
+  }
+}
+
+function mgWatch(sha) {
+  const repo = repoName(), msg = document.getElementById("mgmsg"), t0 = Date.now();
+  clearInterval(MG.timer);
+  MG.timer = setInterval(async () => {
+    if (Date.now() - t0 > 12 * 60 * 1000) { clearInterval(MG.timer); setMsg(MG.msg + " 等了很久还没完成，稍后手动刷新看看。"); return; }
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs`, { cache: "no-store" }); if (!r.ok) return;
+      const runs = (await r.json()).check_runs || [], dep = runs.find(x => x.name === "deploy"), bad = runs.find(x => x.conclusion && x.conclusion !== "success" && x.conclusion !== "skipped");
+      if (bad) { clearInterval(MG.timer); setMsg(`<span class="down">云端生成失败（${esc(bad.name)}）。可能是代码不存在。</span>`); return; }
+      if (dep && dep.status === "completed") { clearInterval(MG.timer); setMsg(`完成：${esc(MG.pending.join("  "))}。<a href="#" onclick="location.reload();return false"><b>点这里刷新页面</b></a>（如果还是旧的，再等半分钟刷新）。`); MG.pending = []; }
+      else setMsg(`已提交：${esc(MG.pending.join("  "))}。云端${runs.length ? "正在生成" : "排队中"}…（已等 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
+    } catch (e) { }
+  }, 15000);
+}
+
 function render() {
   if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
   const days = REPORT.days || 180;
@@ -1115,7 +1448,8 @@ function render() {
     }
     try {
       const I = indicators(d), i = I.n - 1, p = d.c[i];
-      const ES = eventStudy(d, I, signalDefs(d, I)), ST = strategies(d, I);
+      const CH = chanDefs(d, I), ES = eventStudy(d, I, [...signalDefs(d, I), ...CH.defs]), ST = strategies(d, I);
+      let CR = null; try { CR = chanRead(d, I, ES, CH.sig); } catch (e) { console.error(e); }
       const B = bench && bench.ticker !== r.ticker ? bench : null;
       const A = analyze(d, I, ES, ST, B, mkt);
       const NS = newsScan(filterNews(r));
@@ -1124,7 +1458,7 @@ function render() {
       A.one = A.one.replace(/把握[低中高]/, "把握" + ["", "低", "中", "高"][A.conf]);
       A.newsNote = NS.risk.length ? `⚠ 新闻风险：${NS.risk.map(x => `${x.lab}（${x.n} 条，例：“${x.ex}”）`).join("；")}。这类事件会让技术信号失效，建议先看清楚再操作。` : "";
       A.newsGood = NS.good.length ? `新闻利好：${NS.good.map(x => `${x.lab}（${x.n} 条）`).join("、")}。` : "";
-      CTX[r.ticker] = { d, I, ES, ST, A, r, news: filterNews(r), newsNote: A.newsNote };
+      CTX[r.ticker] = { d, I, ES, ST, A, r, news: filterNews(r), newsNote: A.newsNote, chan: CR, chanSig: CH.sig };
       const IN = interpret(d, I, ES, ST, B);
       const chg = (p / d.c[i - 1] - 1) * 100;
       if (r.shares && r.cost) { tv += p * r.shares; tc += r.cost * r.shares; }
@@ -1146,6 +1480,7 @@ function render() {
         <div class="kv"><b>股性：${esc(A.pers.type)}。</b>${esc(A.pers.desc)}${esc(A.pers.filt)}</div>
         <div style="margin:8px 0">${recent}</div>
         <div class="chart"></div>
+        ${CR ? `<details><summary>缠论解读（笔、中枢、背驰、买卖点）</summary>${CR.html}</details>` : ""}
         <details><summary>逐项解读</summary><div class="interp">${IN.html}</div></details>
         <details><summary>全部指标</summary>${indicatorGrid(d, I)}</details>
         ${backtestTables(ES, ST, I.n)}
