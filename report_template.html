@@ -819,10 +819,22 @@ function chanCore(d, I, a, b) {
       const A = bis[q - 2], B = bis[q], C = bis[q + 2];
       if (dir === "up" ? (B.high > A.high && B.high > C.high) : (B.low < A.low && B.low < C.low)) { endK = q - 1; break; }
     }
+    // 反向一笔直接跌破/突破本段起点：本段一定已经结束（不必等特征序列确认）
+    for (let q = s + 3; q < bis.length; q += 2) {
+      if (endK >= 0 && q > endK) break;
+      if (dir === "up" ? bis[q].end < bis[s].start : bis[q].end > bis[s].start) {
+        let top = s; for (let k = s; k < q; k += 2) if (dir === "up" ? bis[k].end > bis[top].end : bis[k].end < bis[top].end) top = k;
+        if (top - s >= 2 && (endK < 0 || top < endK)) endK = top;
+        break;
+      }
+    }
     if (endK < 0) {
       // 未完成的最后一段：到目前为止的最高/最低点
       let best = s; for (let q = s; q < bis.length; q += 2) if (dir === "up" ? bis[q].end > bis[best].end : bis[q].end < bis[best].end) best = q;
-      if (best - s >= 2) S.push({ dir, sIdx: bis[s].sIdx, start: bis[s].start, eIdx: bis[best].eIdx, end: bis[best].end, open: true });
+      S.push({ dir, sIdx: bis[s].sIdx, start: bis[s].start, eIdx: bis[best].eIdx, end: bis[best].end, open: true, weak: best - s < 2 });
+      // 端点之后还有反向的笔：把它们也作为一段未完成的走势
+      if (best + 1 < bis.length) { const r = bis.slice(best + 1); let ex = best + 1; for (let k = best + 1; k < bis.length; k += 2) if (dir === "up" ? bis[k].end < bis[ex].end : bis[k].end > bis[ex].end) ex = k;
+        S.push({ dir: dir === "up" ? "down" : "up", sIdx: bis[best].eIdx, start: bis[best].end, eIdx: bis[ex].eIdx, end: bis[ex].end, open: true, weak: ex - best - 1 < 2 }); }
       break;
     }
     S.push({ dir, sIdx: bis[s].sIdx, start: bis[s].start, eIdx: bis[endK].eIdx, end: bis[endK].end });
@@ -851,8 +863,8 @@ function chanPointAt(C, mem) {
       // 离开中枢后的整段（c 段）与进入中枢那一段（a 段）比较 MACD 柱面积
       let cA = 0; for (let i = Math.min(z.eIdx, last.sIdx) + 1; i <= last.eIdx; i++) { const v = C.hist[i]; if (v != null && (buy ? v < 0 : v > 0)) cA += Math.abs(v); }
       const ratio = cA / entry.area;
-      if (buy && last.end < z.dd && last.end < entry.end && ratio < 0.8) out.push({ t: 1, why: `跌破中枢后再创新低 ${f2(last.end)}，但这一段下跌的 MACD 绿柱面积只有进入中枢那段下跌的 ${(ratio * 100).toFixed(0)}%（底背驰）`, bc: ratio });
-      if (!buy && last.end > z.gg && last.end > entry.end && ratio < 0.8) out.push({ t: 1, why: `突破中枢后再创新高 ${f2(last.end)}，但这一段上涨的 MACD 红柱面积只有进入中枢那段上涨的 ${(ratio * 100).toFixed(0)}%（顶背驰）`, bc: ratio });
+      if (buy && last.end < z.dd && last.end < entry.end && ratio < 0.8 && ratio >= 0.1) out.push({ t: 1, why: `跌破中枢后再创新低 ${f2(last.end)}，但这一段下跌的 MACD 绿柱面积只有进入中枢那段下跌的 ${(ratio * 100).toFixed(0)}%（底背驰）`, bc: ratio });
+      if (!buy && last.end > z.gg && last.end > entry.end && ratio < 0.8 && ratio >= 0.1) out.push({ t: 1, why: `突破中枢后再创新高 ${f2(last.end)}，但这一段上涨的 MACD 红柱面积只有进入中枢那段上涨的 ${(ratio * 100).toFixed(0)}%（顶背驰）`, bc: ratio });
     }
   }
   // 二买/二卖：一买之后的第一次回踩不破一买低点
@@ -893,6 +905,7 @@ function chanDefs(d, I) {
   return { defs, sig };
 }
 
+const vsBase = e => e == null ? "" : `比任意一天买入${e >= 0 ? "多" : "少"} ${Math.abs(e * 100).toFixed(1)} 个百分点`;
 function chanRead(d, I, ES, sig) {
   const n = d.c.length, p = d.c[n - 1];
   const C = chanCore(d, I, Math.max(0, n - 700), n - 1);
@@ -906,11 +919,13 @@ function chanRead(d, I, ES, sig) {
   const ext = afterUp ? Math.min(...d.l.slice(lb.eIdx + 1)) : Math.max(...d.h.slice(lb.eIdx + 1));
   const lastLine = `最后确认的一笔是<b>${afterUp ? "向上笔" : "向下笔"}</b>：${D(lb.sIdx)} ${f2(lb.start)} → ${D(lb.eIdx)} ${f2(lb.end)}（${P(lb.end / lb.start - 1)}）。之后正在走一笔${afterUp ? "向下" : "向上"}的笔（还没完成${isFinite(ext) && lb.eIdx < n - 1 ? `，目前${afterUp ? "最低" : "最高"} ${f2(ext)}` : ""}）。`;
   L.push(lastLine); Tx.push(lastLine.replace(/<[^>]+>/g, ""));
-  if (seg) { const t = `最近的线段${seg.open ? "（未完成）" : ""}是<b>${seg.dir === "up" ? "上涨段" : "下跌段"}</b>：${D(seg.sIdx)} ${f2(seg.start)} → ${D(seg.eIdx)} ${f2(seg.end)}。线段比笔级别高，代表这一波的大方向。`; L.push(t); Tx.push(t.replace(/<[^>]+>/g, "")); }
+  if (seg) { const t = `${seg.weak ? "最近一段走势（笔数还不够构成完整线段）" : "最近的线段" + (seg.open ? "（未完成）" : "")}是<b>${seg.dir === "up" ? "上涨段" : "下跌段"}</b>：${D(seg.sIdx)} ${f2(seg.start)} → ${D(seg.eIdx)} ${f2(seg.end)}。线段比笔级别高，代表这一波的大方向。`; L.push(t); Tx.push(t.replace(/<[^>]+>/g, "")); }
   if (z) {
     const pos = p > z.zg ? "above" : p < z.zd ? "below" : "in";
-    const trend = z0 ? (z.zd > z0.zg ? "上移（中枢一个比一个高，是上涨趋势）" : z.zg < z0.zd ? "下移（中枢一个比一个低，是下跌趋势）" : "和前一个中枢重叠（盘整，没有趋势）") : "";
-    const t = `最近的中枢区间 <b>${f2(z.zd)}–${f2(z.zg)}</b>（${D(z.sIdx)} 至 ${D(z.eIdx)}${trend ? "，" + trend : ""}）。现价 ${f2(p)} 在中枢<b>${pos === "above" ? "上方" : pos === "below" ? "下方" : "里面"}</b>：` +
+    const zu = z0 && z.zd > z0.zg, zdn = z0 && z.zg < z0.zd;
+    const trend = z0 ? (zu ? "比前一个中枢高，说明此前是上涨趋势" : zdn ? "比前一个中枢低，说明此前是下跌趋势" : "和前一个中枢重叠，此前是盘整") : "";
+    const broke = pos => zu && pos === "below" ? "<b>现在已经跌到中枢下方，此前的上涨趋势被破坏了。</b>" : zdn && pos === "above" ? "<b>现在已经涨到中枢上方，此前的下跌趋势被破坏了。</b>" : "";
+    const t = `最近的中枢区间 <b>${f2(z.zd)}–${f2(z.zg)}</b>（${D(z.sIdx)} 至 ${D(z.eIdx)}${trend ? "，" + trend : ""}）。现价 ${f2(p)} 在中枢<b>${pos === "above" ? "上方" : pos === "below" ? "下方" : "里面"}</b>。${broke(pos)}` +
       (pos === "above" ? `强势。缠论看点是回踩：回踩不跌回 ${f2(z.zg)} 就是三买（最强的买点）；跌回中枢说明突破失败，回到震荡。`
         : pos === "below" ? `弱势。反弹到 ${f2(z.zd)} 以下就掉头是三卖（最该走的卖点）；能重新站回中枢，说明跌破是假的。`
           : `震荡。中枢就是多空拉锯区，上沿 ${f2(z.zg)} 是阻力、下沿 ${f2(z.zd)} 是支撑，等它选方向：向上离开再回踩不破＝三买，向下离开再反抽不回＝三卖。`);
@@ -920,7 +935,7 @@ function chanRead(d, I, ES, sig) {
   const same = bis.filter(x => x.dir === lb.dir), a2 = same[same.length - 1], a1 = same[same.length - 2];
   if (a1 && a2 && a1.area > 0) {
     const newEx = lb.dir === "down" ? a2.end < a1.end : a2.end > a1.end, r = a2.area / a1.area;
-    const t = newEx ? (r < 0.8 ? `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}比较：价格创了新${lb.dir === "down" ? "低" : "高"}，但 MACD 面积只有前一笔的 ${(r * 100).toFixed(0)}%，<b>有背驰迹象</b>，${lb.dir === "down" ? "下跌力量在衰竭" : "上涨力量在衰竭"}。`
+    const t = newEx && r < 0.1 ? `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}比较：价格创了新${lb.dir === "down" ? "低" : "高"}，但这一笔太短，MACD 柱几乎没有，面积比较不可靠，不判断背驰。` : newEx ? (r < 0.8 ? `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}比较：价格创了新${lb.dir === "down" ? "低" : "高"}，但 MACD 面积只有前一笔的 ${(r * 100).toFixed(0)}%，<b>有背驰迹象</b>，${lb.dir === "down" ? "下跌力量在衰竭" : "上涨力量在衰竭"}。`
       : `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}比较：价格创了新${lb.dir === "down" ? "低" : "高"}，MACD 面积是前一笔的 ${(r * 100).toFixed(0)}%，<b>没有背驰</b>，力量还在。`)
       : `最近两笔${lb.dir === "down" ? "下跌" : "上涨"}没有创新${lb.dir === "down" ? "低" : "高"}，谈不上背驰。`;
     L.push(t); Tx.push(t.replace(/<[^>]+>/g, ""));
@@ -928,7 +943,7 @@ function chanRead(d, I, ES, sig) {
   // 最近买卖点 + 该股历史有效性
   const recent = sig.slice(-4).reverse();
   const stat = (buy, t) => ES.rows.find(r => r.id === `chan${t}${buy ? "b" : "s"}`);
-  const judge = r => !r || r.n < 5 ? "样本太少，无法判断" : (r.tone === "bull" ? r.edge20 > 0.01 : r.edge20 < -0.01) ? `在这只股票上<b class="${r.tone === "bull" ? "up" : "down"}">历史有效</b>（${r.n} 次，之后 20 日平均 ${P(r.avg20)}，比平时 ${P(r.edge20)}）` : `在这只股票上<b>历史无效</b>（${r.n} 次，之后 20 日平均 ${P(r.avg20)}，比平时 ${P(r.edge20)}）`;
+  const judge = r => !r || r.n < 5 ? "样本太少，无法判断" : (r.tone === "bull" ? r.edge20 > 0.01 : r.edge20 < -0.01) ? `在这只股票上<b class="${r.tone === "bull" ? "up" : "down"}">历史有效</b>（${r.n} 次，之后 20 日平均 ${P(r.avg20)}，${vsBase(r.edge20)}）` : `在这只股票上<b>历史无效</b>（${r.n} 次，之后 20 日平均 ${P(r.avg20)}，${vsBase(r.edge20)}）`;
   if (recent.length) {
     const t = "最近出现的买卖点（当时就能看到的，不是事后画的）：<ul class=\"news\">" + recent.map(s => `<li><b class="${s.buy ? "up" : "down"}">${["", "一", "二", "三"][s.t]}${s.buy ? "买" : "卖"}</b> ${D(s.i)} 确认（拐点 ${D(s.at)} ${f2(s.price)}，${n - 1 - s.i} 天前）：${esc(s.why)}。该信号${judge(stat(s.buy, s.t))}</li>`).join("") + "</ul>";
     L.push(t); Tx.push("最近买卖点：" + recent.map(s => `${["", "一", "二", "三"][s.t]}${s.buy ? "买" : "卖"} ${D(s.i)}（${n - 1 - s.i}天前，拐点 ${f2(s.price)}）：${s.why}`).join("；"));
