@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title>持仓 Dashboard</title>
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <script src="lw.js"></script>
 <script>window.LightweightCharts || document.write('<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"><\/script>')</script>
 <style>
@@ -160,7 +159,7 @@ section[hidden]{display:none!important}
 <div id="total"></div>
 </section>
 <section data-sec="st" hidden><div class="stnav" id="stnav"></div><div id="stocks"></div></section>
-<section data-sec="wb" hidden><div class="panel" id="wb"><div class="ptitle">图表工作台（电脑上用更舒服：拖动框选放大，双击还原，滚轮缩放）</div><div id="wbctl"></div><div id="wbchart"></div><div class="muted" id="wbnote"></div></div></section>
+<section data-sec="wb" hidden><div class="panel" id="wb"><div class="ptitle">图表工作台</div><div id="wbctl"></div><div id="wbchart"></div><div class="muted" id="wbnote"></div></div></section>
 <section data-sec="ask" hidden><div class="panel" id="ask"></div></section>
 <section data-sec="fw" hidden><div class="panel"><div class="ptitle">我的判断框架（怎么得出结论的）</div><div id="framework"></div></div>
 <p class="muted">说明：所有结论由固定规则根据行情数据计算得出，回测基于各股票自身历史日线（不含手续费、滑点和股息），历史规律不保证未来重复。仅供个人学习参考，不构成投资建议。</p></section>
@@ -701,7 +700,7 @@ function frameworkHtml() {
   <li><b>先认清股性，再用信号。</b>用该股自己 10 年的历史检验：超卖买入有没有超额收益、突破追涨有没有超额收益，判断它是均值回归型还是趋势动量型。同一个“RSI 超卖”，对均值回归型是机会，对趋势型可能是下跌中继。</li>
   <li><b>动量、资金、相对强弱做确认。</b>MACD/RSI/背离看动能，OBV/MFI/量比看资金，相对 QQQ 的强弱看资金是不是偏爱它。跑输大盘的股票，反弹往往也弱。</li>
   <li><b>加权打分 + 把握度。</b>各项按权重加总得到 -100 到 +100 的分数。证据越一致、分数越极端，把握越高；震荡市、对技术面不敏感的股票，把握度自动下调。</li>
-  <li><b>用周线等变盘。</b>MA5/10/20/30 周线纠缠只说明波动可能放大，不预示方向。等周收盘走出箱体，再看成交量、短期均线、长期方向、大盘和新闻催化是否配合；收回箱体就当假突破。这一项单独显示，不计入综合评分。</li>
+  <li><b>用周线等变盘。</b>MA5/10/20/30 周线纠缠只说明波动可能放大，不预示方向，底部纠缠也一样（用 94 只美股检验过，低位和高位先向上走出的比例都是六成左右）。等周收盘走出箱体，再看成交量、短期均线、长期方向、大盘和新闻催化是否配合；收回箱体就当假突破。这一项单独显示，不计入综合评分。</li>
   <li><b>永远写出“什么情况下我错了”。</b>每个判断都附带翻多和翻空的价格条件。到了就承认判断失效，而不是找理由坚持。</li></ol>`;
 }
 // ================= 渲染 =================
@@ -718,40 +717,6 @@ function clean(raw) {
     d.t.push(new Date(ts * 1000).toISOString().slice(0, 10)); d.o.push(raw.o[i]); d.h.push(raw.h[i]); d.l.push(raw.l[i]); d.c.push(raw.c[i]); d.v.push(raw.v[i] ?? 0);
   });
   return d;
-}
-
-function chart(el, d, I, cost, days) {
-  const s = Math.max(0, d.t.length - days), cut = a => a.slice(s), x = cut(d.t);
-  const line = (y, name, color, extra = {}) => ({ x, y: cut(y), name, type: "scatter", mode: "lines", line: { width: 1.3, color, ...(extra.line || {}) }, ...extra, yaxis: extra.yaxis || "y" });
-  const up = "#16a34a", dn = "#dc2626";
-  const stU = I.st.map((v, i) => I.stUp[i] ? v : null), stD = I.st.map((v, i) => I.stUp[i] ? null : v);
-  const traces = [
-    { x, open: cut(d.o), high: cut(d.h), low: cut(d.l), close: cut(d.c), type: "candlestick", name: "K线", increasing: { line: { color: up } }, decreasing: { line: { color: dn } }, yaxis: "y" },
-    line(I.ma20, "MA20", "#f59e0b"), line(I.ma50, "MA50", "#2563eb"), line(I.ma200, "MA200", "#7c3aed"),
-    line(I.bbu, "布林上轨", "#9ca3af", { line: { width: 0.8, dash: "dot" } }),
-    line(I.bbl, "布林下轨", "#9ca3af", { line: { width: 0.8, dash: "dot" }, fill: "tonexty", fillcolor: "rgba(156,163,175,0.08)" }),
-    line(stU, "Supertrend多", up, { line: { width: 1.5, dash: "dash" } }), line(stD, "Supertrend空", dn, { line: { width: 1.5, dash: "dash" } }),
-    { x, y: cut(d.v), type: "bar", name: "成交量", marker: { color: cut(d.c).map((cc, i) => cc >= cut(d.o)[i] ? up : dn) }, opacity: 0.6, yaxis: "y2" },
-    line(I.volma, "均量20", "#374151", { yaxis: "y2", line: { width: 1 } }),
-    { x, y: cut(I.hist), type: "bar", name: "MACD柱", marker: { color: cut(I.hist).map(v => v >= 0 ? up : dn) }, yaxis: "y3" },
-    line(I.macd, "MACD", "#2563eb", { yaxis: "y3" }), line(I.sig, "Signal", "#f59e0b", { yaxis: "y3" }),
-    line(I.rsi, "RSI14", "#7c3aed", { yaxis: "y4" }), line(I.mfi, "MFI", "#0891b2", { yaxis: "y4", line: { width: 1 } }),
-    line(I.adx, "ADX", "#111827", { yaxis: "y5" }), line(I.pdi, "+DI", up, { yaxis: "y5", line: { width: 1 } }), line(I.mdi, "-DI", dn, { yaxis: "y5", line: { width: 1 } }),
-  ];
-  const hl = (yref, y) => ({ type: "line", xref: "paper", x0: 0, x1: 1, yref, y0: y, y1: y, line: { color: "#9ca3af", dash: "dot", width: 1 } });
-  const shapes = [hl("y4", 30), hl("y4", 70), hl("y5", 25)];
-  const annotations = [];
-  if (cost) {
-    shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, yref: "y", y0: cost, y1: cost, line: { color: "#0891b2", dash: "dash", width: 1 } });
-    annotations.push({ xref: "paper", x: 1, xanchor: "right", yref: "y", y: cost, yanchor: "bottom", text: `成本 ${num(cost)}`, showarrow: false, font: { size: 11, color: "#0891b2" } });
-  }
-  const ax = (domain, title, extra = {}) => ({ domain, title: { text: title, font: { size: 11 } }, gridcolor: "#eef2f7", ...extra });
-  Plotly.newPlot(el, traces, {
-    height: window.innerWidth < 700 ? 720 : 900, margin: { l: 55, r: 20, t: 40, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", hovermode: "x unified",
-    legend: { orientation: "h", y: 1.05, x: 0, font: { size: 11 }, traceorder: "normal" }, shapes, annotations,
-    xaxis: { type: "category", nticks: 10, rangeslider: { visible: false }, anchor: "y5", showgrid: false },
-    yaxis: ax([0.52, 1], "价格"), yaxis2: ax([0.41, 0.5], "成交量"), yaxis3: ax([0.27, 0.39], "MACD"), yaxis4: ax([0.14, 0.25], "RSI/MFI", { range: [0, 100] }), yaxis5: ax([0, 0.12], "ADX"),
-  }, { displaylogo: false, responsive: true });
 }
 
 function indicatorGrid(d, I) {
@@ -834,8 +799,7 @@ function renderShort(r, d, T, tiles, stocks) {
     <div class="kv"><b>风险参考：</b>上市以来低点 ${f2(lo)}。跌破说明上市后的买盘全部被套，抛压会加大。</div></div></div><div class="side"></div></div>
     <div class="chart"></div><details open><summary>近期新闻（${filterNews(r).length}）</summary>${newsList(r)}</details></div>`);
   const el = stocks.lastElementChild.querySelector(".chart");
-  if (isMobile()) lwMount(el, { d, I: null, short: true, r }); else if (window.Plotly) Plotly.newPlot(el, [{ x: d.t, open: d.o, high: d.h, low: d.l, close: d.c, type: "candlestick", increasing: { line: { color: "#16a34a" } }, decreasing: { line: { color: "#dc2626" } } }],
-    { height: 320, margin: { l: 45, r: 10, t: 10, b: 30 }, xaxis: { type: "category", rangeslider: { visible: false }, nticks: 6 }, showlegend: false }, { displaylogo: false, responsive: true });
+  lwLazy(el, () => lwMount(el, { d, I: null, short: true, r }));
 }
 
 // ================= 缠论（简化的程序化实现） =================
@@ -1136,21 +1100,21 @@ function sentHtml(S, R, T) {
 }
 
 function sentChart(el, S, d) {
-  if (!window.Plotly) return;
-  const x = S.daily.map(v => v.day);
-  const net = S.daily.map(v => v.n ? Math.round(100 * (v.p - v.ng) / v.n) : null);
-  const tr = [
-    { x, y: S.daily.map(v => v.n), type: "bar", name: "新闻条数", marker: { color: "#cbd5e1" }, opacity: 0.6, yaxis: "y2", hovertemplate: "%{y} 条<extra></extra>" },
-    { x, y: net, type: "scatter", mode: "markers", name: "当日净情绪", marker: { size: 5, color: net.map(v => v == null ? "#999" : v > 0 ? "#16a34a" : v < 0 ? "#dc2626" : "#94a3b8") } },
-    { x, y: S.roll, type: "scatter", mode: "lines", name: "7日净情绪", line: { color: "#4f46e5", width: 2.2 } },
-  ];
-  if (d) { const s0 = d.t.findIndex(t => t >= x[0]); if (s0 >= 0) tr.push({ x: d.t.slice(s0), y: d.c.slice(s0), type: "scatter", mode: "lines", name: "股价", line: { color: "#0f172a", width: 1.2, dash: "dot" }, yaxis: "y3" }); }
-  Plotly.newPlot(el, tr, {
-    height: 260, margin: { l: 40, r: 50, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", hovermode: "x unified", showlegend: true, legend: { orientation: "h", y: 1.12, font: { size: 11 } },
-    xaxis: { type: "date", showgrid: false }, yaxis: { range: [-100, 100], zeroline: true, zerolinecolor: "#94a3b8", gridcolor: "#eef2f7", title: { text: "情绪", font: { size: 11 } }, fixedrange: true },
-    yaxis2: { overlaying: "y", side: "right", showgrid: false, showticklabels: false, range: [0, 3 * Math.max(1, ...S.daily.map(v => v.n))], fixedrange: true },
-    yaxis3: { overlaying: "y", side: "right", showgrid: false, title: { text: "股价", font: { size: 11 } }, fixedrange: true },
-  }, { displaylogo: false, responsive: true, staticPlot: isMobile() });
+  if (!lwReady(el)) return; lwClean(el);
+  el.innerHTML = '<div class="lwleg"></div><div class="lwmain"></div>';
+  const T = S.daily.map(v => v.day), net = S.daily.map(v => v.n ? Math.round(100 * (v.p - v.ng) / v.n) : null);
+  const ch = lwChart(el.querySelector(".lwmain"), el.clientWidth || 400, 230, { still: true });
+  const px = new Map(d ? d.t.map((t, i) => [t, d.c[i]]) : []), fix = { autoscaleInfoProvider: () => ({ priceRange: { minValue: -100, maxValue: 100 } }) };
+  ch.addHistogramSeries({ ...LW_QUIET, priceScaleId: "n", color: "#dbe3ee", priceFormat: { type: "volume" } }).setData(T.map((t, i) => ({ time: t, value: S.daily[i].n })));
+  ch.priceScale("n").applyOptions({ scaleMargins: { top: 0.68, bottom: 0 } });
+  if (px.size) { ch.addLineSeries({ ...LW_QUIET, priceScaleId: "p", color: "#0f172a", lineWidth: 1, lineStyle: 1 }).setData(T.filter(t => px.has(t)).map(t => ({ time: t, value: px.get(t) }))); ch.priceScale("p").applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } }); }
+  const dots = ch.addLineSeries({ ...LW_QUIET, ...fix, lineVisible: false });
+  dots.setData(T.map((t, i) => net[i] == null ? { time: t } : { time: t, value: net[i] }));
+  dots.setMarkers(T.flatMap((t, i) => net[i] == null ? [] : [{ time: t, position: "inBar", shape: "circle", size: 0.35, color: net[i] > 0 ? LW_UP : net[i] < 0 ? LW_DN : "#94a3b8" }])); lwHline(dots, 0);
+  ch.addLineSeries({ ...LW_QUIET, ...fix, color: "#4f46e5", lineWidth: 2 }).setData(lwSer(T, S.roll));
+  const leg = el.querySelector(".lwleg"), sg = v => v == null ? "-" : (v > 0 ? "+" : "") + v;
+  lwLink([[ch, dots, i => net[i] ?? 0]], T, i => { leg.innerHTML = `<b>${T[i]}</b> <span style="color:#4f46e5">━ 7日净情绪 ${sg(S.roll[i])}</span> <span>● 当日 ${sg(net[i])}</span> <span style="color:#64748b">▮ 新闻 ${S.daily[i].n} 条</span>${px.has(T[i]) ? ` <span>┄ 股价 ${f2(px.get(T[i]))}</span>` : ""}`; });
+  ch.timeScale().fitContent(); lwFit(el, [ch]);
 }
 
 function addSent(card, tile, r, d, T) {
@@ -1161,102 +1125,158 @@ function addSent(card, tile, r, d, T) {
   if (side) side.insertAdjacentHTML("beforeend", `<div class="panel soft">${sentHtml(SE, SR, T)}</div>`);
   else card.querySelector(".chart").insertAdjacentHTML("beforebegin", `<div class="panel soft">${sentHtml(SE, SR, T)}</div>`);
   if (tile) tile.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:4px">新闻情绪 <b class="${SR.tone === "bull" ? "up" : SR.tone === "bear" ? "down" : ""}">${SR.sc > 0 ? "+" : ""}${SR.sc}</b> ${SR.lab}</div>`);
-  try { sentChart(card.querySelector(".sentchart"), SE, d); } catch (e) { console.error(e); }
+  const sel = card.querySelector(".sentchart"); lwLazy(sel, () => sentChart(sel, SE, d));
   return { SE, SR };
 }
 
-// ================= 手机触屏 K 线（TradingView Lightweight Charts，Apache-2.0） =================
+// ================= K 线图（电脑和手机共用 TradingView 的 Lightweight Charts，Apache-2.0） =================
 const isMobile = () => window.innerWidth < 760;
-const LWS = new WeakMap();
-const LW_TF = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252], ["3Y", 756], ["全部", 1e9]];
-const LW_TOG = [["MA", "均线"], ["BB", "布林"], ["ST", "Supertrend"], ["SIG", "信号"], ["CHAN", "缠论"], ["LV", "支撑阻力"]];
-const LW_SUB = [["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
+const LW_TF = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252], ["3Y", 756], ["5Y", 1260], ["全部", 1e9]];
+const LW_TOG = [["MA20", "MA20"], ["MA50", "MA50"], ["MA200", "MA200"], ["BB", "布林"], ["ST", "Supertrend"], ["SIG", "有效信号"], ["CHAN", "缠论"], ["LV", "支撑阻力"]];
+const LW_SUB = [["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI/MFI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
+const LW_UP = "#16a34a", LW_DN = "#dc2626";
+const LW_QUIET = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
 
+// ---- 公用小工具 ----
+const LWS = new WeakMap(), LWCLEAN = new WeakMap();
+const lwClean = el => { const f = LWCLEAN.get(el); if (f) { LWCLEAN.delete(el); f(); } };
+const lwReady = el => { if (window.LightweightCharts) return true; el.innerHTML = '<p class="muted">图表库加载失败，请刷新页面重试。</p>'; return false; };
+const lwChart = (el, width, height, ex = {}) => LightweightCharts.createChart(el, {
+  width, height, localization: { locale: "zh-CN", dateFormat: "yyyy-MM-dd", ...(ex.fmt ? { priceFormatter: ex.fmt } : {}) },
+  layout: { background: { color: "#ffffff" }, textColor: "#475569", fontSize: 11 }, grid: { vertLines: { color: "#f1f5f9" }, horzLines: { color: "#f1f5f9" } },
+  rightPriceScale: { borderColor: "#e2e8f0", minimumWidth: 74 }, timeScale: { borderColor: "#e2e8f0", rightOffset: 2, fixLeftEdge: true, lockVisibleTimeRangeOnResize: true, minBarSpacing: 0.2, visible: ex.axis !== false },
+  crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  handleScroll: ex.still ? false : { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
+  handleScale: ex.still ? false : { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
+  kineticScroll: { touch: true, mouse: false },
+});
+const lwSer = (T, a) => a.map((v, i) => v == null || !isFinite(v) ? { time: T[i] } : { time: T[i], value: v });
+const lwLine = (ch, T, a, color, w = 1, style = 0) => { const s = ch.addLineSeries({ ...LW_QUIET, color, lineWidth: w, lineStyle: style }); s.setData(lwSer(T, a)); return s; };
+const lwHline = (s, price, color = "#94a3b8", title = "") => s.createPriceLine({ price, color, title, lineStyle: 2, lineWidth: 1, axisLabelVisible: !!title });
+const lwDay = t => typeof t === "string" ? t : `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
+// 几张图同步平移、缩放和十字光标（charts 是 [图, 主序列]），show(i) 收到当前指着第几根
+function lwLink(charts, T, show) {
+  let lock = false; const idx = new Map(T.map((t, i) => [t, i]));
+  for (const [a, sa] of charts) {
+    a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (lock || !r) return; lock = true; for (const [b] of charts) if (b !== a) b.timeScale().setVisibleLogicalRange(r); lock = false; });
+    a.subscribeCrosshairMove(p => {
+      if (lock) return; const i = p && p.time != null ? idx.get(lwDay(p.time)) : null; show(i ?? T.length - 1);
+      lock = true; for (const [b, sb, at] of charts) if (b !== a) i == null || !p.point ? b.clearCrosshairPosition() : b.setCrosshairPosition(at(i), T[i], sb); lock = false;
+    });
+  }
+  show(T.length - 1);
+}
+function lwFit(el, charts) {
+  const ro = new ResizeObserver(() => { const w = el.clientWidth; if (w) for (const c of charts) if (Math.abs(w - c.options().width) > 2) c.applyOptions({ width: w }); });
+  ro.observe(el); LWCLEAN.set(el, () => { ro.disconnect(); for (const c of charts) try { c.remove(); } catch (e) { } });
+}
+// 在 K 线底层画方框：[{ a, b, hi, lo, fill, line }]，a/b 是起止那根的时间
+function lwBoxes(chart, series, boxes) {
+  if (!boxes.length) return;
+  series.attachPrimitive({ updateAllViews() { }, paneViews: () => [{ zOrder: () => "bottom", renderer: () => ({ draw: target => target.useBitmapCoordinateSpace(s => {
+    const ts = chart.timeScale(), c = s.context, hx = s.horizontalPixelRatio, vy = s.verticalPixelRatio, half = ts.options().barSpacing / 2;
+    for (const z of boxes) {
+      const x0 = ts.timeToCoordinate(z.a), x1 = ts.timeToCoordinate(z.b), y0 = series.priceToCoordinate(z.hi), y1 = series.priceToCoordinate(z.lo);
+      if ([x0, x1, y0, y1].some(v => v == null)) continue;
+      const r = [(x0 - half) * hx, y0 * vy, (x1 - x0 + 2 * half) * hx, (y1 - y0) * vy];
+      c.fillStyle = z.fill; c.fillRect(...r); c.strokeStyle = z.line; c.lineWidth = hx; c.strokeRect(...r);
+    }
+  }) }) }] });
+}
+// 滚到附近才画，打开页面更快；隐藏的分页也等显示出来再画，宽度才准
+function lwLazy(el, fn) {
+  if (!el) return; const run = () => { try { fn(); } catch (e) { console.error(e); el.innerHTML = `<p class="down">图表出错：${esc(e.message)}</p>`; } };
+  if (!window.IntersectionObserver) return run();
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: "400px" }); io.observe(el);
+}
+const lwBtn = (k, on, lab, attr) => `<button data-${attr}="${k}" class="${on ? "on" : ""}">${lab}</button>`;
+
+// ---- 日 K 线 ----
 function lwMount(el, C, init = {}) {
-  if (!window.LightweightCharts) { el.innerHTML = '<p class="muted">图表库加载失败（需要联网访问 cdn.jsdelivr.net）。</p>'; return; }
-  const st0 = LWS.get(el); if (st0 && st0.cleanup) { st0.cleanup(); st0.cleanup = null; }
-  const st = st0 || { tf: init.tf || "6M", tog: new Set(init.tog || ["MA", "SIG"]), sub: init.sub || "MACD" };
-  if (C.short) { st.tog = new Set(); st.sub = "VOL"; }
+  lwClean(el); if (!lwReady(el)) return;
+  const st = LWS.get(el) || { tf: init.tf || (isMobile() ? "6M" : "1Y"), tog: new Set(["MA20", "MA50", "MA200", "SIG"]), subs: new Set(isMobile() ? ["MACD"] : ["VOL", "MACD", "RSI"]) };
   LWS.set(el, st);
-  const btn = (k, on, lab, attr) => `<button data-${attr}="${k}" class="${on ? "on" : ""}">${lab}</button>`;
-  el.innerHTML = `<div class="lwbar">${LW_TF.map(([k]) => btn(k, k === st.tf, k, "tf")).join("")}</div>
-    ${C.short ? "" : `<div class="lwbar">${LW_TOG.map(([k, l]) => btn(k, st.tog.has(k), l, "tg")).join("")}</div>`}
+  const tog = C.I ? st.tog : new Set(), one = isMobile(), all = C.I ? LW_SUB : LW_SUB.slice(0, 1);
+  let subs = C.I ? all.filter(([k]) => st.subs.has(k)) : all; if (one) subs = subs.slice(0, 1);
+  const tfs = LW_TF.filter(([k]) => !(one && k === "5Y"));
+  el.innerHTML = `<div class="lwbar">${tfs.map(([k]) => lwBtn(k, k === st.tf, k, "tf")).join("")}</div>
+    ${C.I ? `<div class="lwbar">${LW_TOG.map(([k, l]) => lwBtn(k, tog.has(k), l, "tg")).join("")}</div>` : ""}
     <div class="lwleg"></div><div class="lwmain"></div>
-    <div class="lwbar sub">${(C.short ? [["VOL", "成交量"]] : LW_SUB).map(([k, l]) => btn(k, k === st.sub, l, "sb")).join("")}</div>
-    <div class="lwleg2"></div><div class="lwsub"></div>
-    <div class="muted lwhint">单指左右拖动看历史 · 双指缩放 · 按住不放看每天的数值，松手后点一下图表退出</div>`;
+    <div class="lwbar sub">${all.map(([k, l]) => lwBtn(k, subs.some(s => s[0] === k), l, "sb")).join("")}</div>
+    ${subs.map(([k]) => `<div class="lwleg2" data-k="${k}"></div><div class="lwsub" data-k="${k}"></div>`).join("")}
+    <div class="muted lwhint"></div>`;
   el.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.tf) st.tf = b.dataset.tf;
-    if (b.dataset.tg) st.tog.has(b.dataset.tg) ? st.tog.delete(b.dataset.tg) : st.tog.add(b.dataset.tg);
-    if (b.dataset.sb) st.sub = b.dataset.sb;
+    const { tf, tg, sb } = b.dataset;
+    if (tf) st.tf = tf;
+    if (tg) st.tog.has(tg) ? st.tog.delete(tg) : st.tog.add(tg);
+    if (sb && C.I) { if (one) st.subs = new Set([sb]); else st.subs.has(sb) ? st.subs.delete(sb) : st.subs.add(sb); }
     lwMount(el, C);
   };
-  lwDraw(el, C, st);
+  lwDraw(el, C, st.tf, tog, subs.map(s => s[0]));
 }
 
-function lwDraw(el, C, st) {
-  const LC = LightweightCharts, d = C.d, I = C.I, n = d.c.length, W = el.clientWidth || window.innerWidth - 40;
-  const up = "#16a34a", dn = "#dc2626";
-  const base = {
-    width: W, layout: { background: { color: "#ffffff" }, textColor: "#475569", fontSize: 11 },
-    grid: { vertLines: { color: "#f1f5f9" }, horzLines: { color: "#f1f5f9" } },
-    rightPriceScale: { borderColor: "#e2e8f0" }, timeScale: { borderColor: "#e2e8f0", rightOffset: 2, fixLeftEdge: true, lockVisibleTimeRangeOnResize: true },
-    crosshair: { mode: LC.CrosshairMode.Normal },
-    handleScroll: { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
-    handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: false }, axisDoubleClickReset: true },
-    kineticScroll: { touch: true, mouse: false },
-  };
-  const mainEl = el.querySelector(".lwmain"), subEl = el.querySelector(".lwsub");
-  const main = LC.createChart(mainEl, { ...base, height: Math.round(Math.min(380, Math.max(260, W * 0.8))), timeScale: { ...base.timeScale, visible: false } });
-  const sub = LC.createChart(subEl, { ...base, height: 120 });
-  const T = d.t, ser = (a) => a.map((v, i) => v == null || !isFinite(v) ? { time: T[i] } : { time: T[i], value: v });
-  const candle = main.addCandlestickSeries({ upColor: up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn, priceLineVisible: false });
-  candle.setData(T.map((t, i) => ({ time: t, open: d.o[i], high: d.h[i], low: d.l[i], close: d.c[i] })));
-  const line = (ch, a, color, w = 1, style = 0) => { const s = ch.addLineSeries({ color, lineWidth: w, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); s.setData(ser(a)); return s; };
-  const legs = [];
-  if (I && st.tog.has("MA")) { legs.push(["MA20", I.ma20, "#f59e0b"], ["MA50", I.ma50, "#2563eb"], ["MA200", I.ma200, "#7c3aed"]); line(main, I.ma20, "#f59e0b"); line(main, I.ma50, "#2563eb"); line(main, I.ma200, "#7c3aed", 2); }
-  if (I && st.tog.has("BB")) { line(main, I.bbu, "#94a3b8", 1, 2); line(main, I.bbl, "#94a3b8", 1, 2); }
-  if (I && st.tog.has("ST")) { line(main, I.st.map((v, i) => I.stUp[i] ? v : null), up, 2, 2); line(main, I.st.map((v, i) => I.stUp[i] ? null : v), dn, 2, 2); }
-  if (I && st.tog.has("LV")) { const L = levels(d, I); L.sup.slice(0, 2).forEach(([nm, v]) => candle.createPriceLine({ price: v, color: up, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "支撑" })); L.res.slice(0, 2).forEach(([nm, v]) => candle.createPriceLine({ price: v, color: dn, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "阻力" })); }
-  if (C.r && C.r.cost) candle.createPriceLine({ price: C.r.cost, color: "#0891b2", lineWidth: 1, lineStyle: 1, title: "成本" });
-  const mk = [];
-  if (I && st.tog.has("SIG") && C.ES) {
-    for (const g of C.ES.rows.filter(r => !r.chan && r.n >= 8 && ((r.tone === "bull" && r.edge20 > 0.01) || (r.tone === "bear" && r.edge20 < -0.01)))) {
-      let last = -99; for (let i = Math.max(1, n - 800); i < n; i++) if (g.f(i) && i - last >= 5) { last = i; mk.push({ time: T[i], position: g.tone === "bull" ? "belowBar" : "aboveBar", color: g.tone === "bull" ? up : dn, shape: "circle", size: 0.6 }); }
-    }
+function lwDraw(el, C, tf, tog, subs) {
+  const d = C.d, I = C.I, T = d.t, n = T.length, W = el.clientWidth || window.innerWidth - 40, one = isMobile(), up = LW_UP, dn = LW_DN, on = k => I && tog.has(k);
+  const main = lwChart(el.querySelector(".lwmain"), W, one ? Math.round(Math.min(380, Math.max(260, W * 0.8))) : C.I ? 460 : 340, { axis: !subs.length });
+  const K = main.addCandlestickSeries({ upColor: up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn, priceLineVisible: false });
+  K.setData(T.map((t, i) => ({ time: t, open: d.o[i], high: d.h[i], low: d.l[i], close: d.c[i] })));
+  const legs = [], hint = [], EVT = {}, mk = [], tell = (i, s) => (EVT[i] || (EVT[i] = [])).push(s);
+  for (const [k, a, c, w] of I ? [["MA20", I.ma20, "#f59e0b", 1], ["MA50", I.ma50, "#2563eb", 1], ["MA200", I.ma200, "#7c3aed", 2]] : []) if (on(k)) { lwLine(main, T, a, c, w); legs.push([k, a, c]); }
+  if (on("BB")) { lwLine(main, T, I.bbu, "#94a3b8", 1, 2); lwLine(main, T, I.bbl, "#94a3b8", 1, 2); legs.push(["布林上", I.bbu, "#64748b"], ["布林下", I.bbl, "#64748b"]); }
+  if (on("ST")) { lwLine(main, T, I.st.map((v, i) => I.stUp[i] ? v : null), up, 2, 2); lwLine(main, T, I.st.map((v, i) => I.stUp[i] ? null : v), dn, 2, 2); legs.push(["Supertrend", I.st, "#0f172a"]); }
+  if (on("LV")) {
+    const L = levels(d, I), k = one ? 2 : 3;
+    for (const [arr, color, nm] of [[L.sup, up, "支撑"], [L.res, dn, "阻力"]]) arr.slice(0, k).forEach(([name, v]) => K.createPriceLine({ price: v, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: nm }));
+    if (!one) hint.push(`${L.sup.length ? "支撑：" + L.sup.slice(0, k).map(([a, v]) => `${esc(a)} ${f2(v)}`).join("，") + "。" : ""}${L.res.length ? "阻力：" + L.res.slice(0, k).map(([a, v]) => `${esc(a)} ${f2(v)}`).join("，") + "。" : ""}`);
   }
-  if (I && st.tog.has("CHAN") && C.chanSig) for (const x of C.chanSig.slice(-8)) mk.push({ time: T[x.i], position: x.buy ? "belowBar" : "aboveBar", color: x.buy ? up : dn, shape: x.buy ? "arrowUp" : "arrowDown", text: ["", "一", "二", "三"][x.t] + (x.buy ? "买" : "卖") });
-  if (I && st.tog.has("CHAN") && C.chan) { const bx = C.chan.C.bis; const s = main.addLineSeries({ color: "#0f172a", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }); const pts = []; bx.forEach((b, k) => { if (!k) pts.push({ time: T[b.sIdx], value: b.start }); pts.push({ time: T[b.eIdx], value: b.end }); }); s.setData(pts.filter((p, k, a) => !k || p.time > a[k - 1].time)); }
-  mk.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0); candle.setMarkers(mk);
+  if (C.r && C.r.cost) K.createPriceLine({ price: C.r.cost, color: "#0891b2", lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: "成本" });
+  if (on("SIG") && C.ES) {
+    // 只标历史上对这只股票有效的信号（样本 ≥8 次、20 日超额方向正确且 >1%）
+    const good = C.ES.rows.filter(r => !r.chan && r.n >= 8 && ((r.tone === "bull" && r.edge20 > 0.01) || (r.tone === "bear" && r.edge20 < -0.01)));
+    for (const g of good) {
+      const bull = g.tone === "bull"; let last = -99;
+      for (let i = 1; i < n; i++) if (g.f(i) && i - last >= 5) { last = i; mk.push({ i, position: bull ? "belowBar" : "aboveBar", color: bull ? up : dn, shape: "circle", size: 0.6 }); tell(i, `<b class="${bull ? "up" : "down"}">${esc(g.name.replace(/（.*?）/g, ""))}</b>（历史 20 日超额 ${P(g.edge20)}，${g.n} 次）`); }
+    }
+    hint.push(good.length ? `圆点是历史上对 ${esc(C.r.ticker)} 有效的信号：${good.map(g => esc(g.name.replace(/（.*?）/g, ""))).join("、")}。` : `${esc(C.r.ticker)} 没有历史上稳定有效的单一信号，所以不画买卖点。`);
+  }
+  if (on("CHAN")) {
+    const path = (g, color, w) => { const p = []; g.forEach((b, k) => { if (!k) p.push({ time: T[b.sIdx], value: b.start }); p.push({ time: T[b.eIdx], value: b.end }); }); main.addLineSeries({ ...LW_QUIET, color, lineWidth: w }).setData(p.filter((x, k) => !k || x.time > p[k - 1].time)); };
+    if (C.chan) {
+      const { bis, Z, S } = C.chan.C;
+      lwBoxes(main, K, Z.map(z => ({ a: T[z.sIdx], b: T[z.eIdx], hi: z.zg, lo: z.zd, fill: "rgba(245,158,11,.15)", line: "#f59e0b" })));
+      path(bis, "#0f172a", 1); if (!one) path(S, "#db2777", 3);
+    }
+    const sg = C.chanSig || [];
+    for (const x of one ? sg.slice(-8) : sg) { const nm = ["", "一", "二", "三"][x.t] + (x.buy ? "买" : "卖"); mk.push({ i: x.i, position: x.buy ? "belowBar" : "aboveBar", color: x.buy ? up : dn, shape: x.buy ? "arrowUp" : "arrowDown", text: nm }); tell(x.i, `<b class="${x.buy ? "up" : "down"}">缠论${nm}</b>：${esc(x.why)}`); }
+    hint.push(`缠论：黑细线是笔，${one ? "" : "粉粗线是线段，"}橙色方框是中枢，箭头标在买卖点能确认的那天。`);
+  }
+  K.setMarkers(mk.sort((a, b) => a.i - b.i).map(({ i, ...x }) => ({ time: T[i], ...x })));
   // 副图
-  const subLegs = [];
-  if (st.sub === "VOL") { const h = sub.addHistogramSeries({ priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }); h.setData(T.map((t, i) => ({ time: t, value: d.v[i], color: d.c[i] >= d.o[i] ? "rgba(22,163,74,.55)" : "rgba(220,38,38,.55)" }))); subLegs.push(["量", d.v, "#475569"]); if (I) { line(sub, I.volma, "#334155"); subLegs.push(["均量20", I.volma, "#334155"]); } }
-  if (st.sub === "MACD") { const h = sub.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }); h.setData(T.map((t, i) => I.hist[i] == null ? { time: t } : { time: t, value: I.hist[i], color: I.hist[i] >= 0 ? "rgba(22,163,74,.6)" : "rgba(220,38,38,.6)" })); line(sub, I.macd, "#2563eb"); line(sub, I.sig, "#f59e0b"); subLegs.push(["MACD", I.macd, "#2563eb"], ["Signal", I.sig, "#f59e0b"], ["柱", I.hist, "#475569"]); }
-  if (st.sub === "RSI") { const s = line(sub, I.rsi, "#7c3aed", 2); s.createPriceLine({ price: 70, color: "#94a3b8", lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); s.createPriceLine({ price: 30, color: "#94a3b8", lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); line(sub, I.mfi, "#0891b2"); subLegs.push(["RSI14", I.rsi, "#7c3aed"], ["MFI", I.mfi, "#0891b2"]); }
-  if (st.sub === "KDJ") { line(sub, I.K, "#2563eb"); line(sub, I.D, "#f59e0b"); line(sub, I.J, "#7c3aed"); subLegs.push(["K", I.K, "#2563eb"], ["D", I.D, "#f59e0b"], ["J", I.J, "#7c3aed"]); }
-  if (st.sub === "ADX") { const s = line(sub, I.adx, "#111827", 2); s.createPriceLine({ price: 25, color: "#94a3b8", lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); line(sub, I.pdi, up); line(sub, I.mdi, dn); subLegs.push(["ADX", I.adx, "#111827"], ["+DI", I.pdi, up], ["-DI", I.mdi, dn]); }
-  // 同步两张图的平移缩放和十字光标
-  let lock = false;
-  const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (lock || !r) return; lock = true; b.timeScale().setVisibleLogicalRange(r); lock = false; });
-  sync(main, sub); sync(sub, main);
-  const bars = LW_TF.find(x => x[0] === st.tf)[1];
-  main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - bars), to: n + 1 });
-  const idx = new Map(T.map((t, i) => [t, i]));
-  const fmt = v => v == null || !isFinite(v) ? "-" : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(2);
-  const legEl = el.querySelector(".lwleg"), leg2 = el.querySelector(".lwleg2");
-  const showLeg = i => {
-    const ch = i > 0 ? (d.c[i] / d.c[i - 1] - 1) * 100 : 0;
-    legEl.innerHTML = `<b>${T[i]}</b> 开 ${fmt(d.o[i])} 高 ${fmt(d.h[i])} 低 ${fmt(d.l[i])} 收 <b class="${ch >= 0 ? "up" : "down"}">${fmt(d.c[i])} ${ch >= 0 ? "+" : ""}${ch.toFixed(2)}%</b>` +
-      (legs.length ? "<br>" + legs.map(([k, a, c]) => `<span style="color:${c}">${k} ${fmt(a[i])}</span>`).join(" ") : "");
-    leg2.innerHTML = subLegs.map(([k, a, c]) => `<span style="color:${c}">${k} ${fmt(a[i])}</span>`).join(" ");
-  };
-  showLeg(n - 1);
-  const onMove = p => { const i = p && p.time != null ? idx.get(typeof p.time === "string" ? p.time : `${p.time.year}-${String(p.time.month).padStart(2, "0")}-${String(p.time.day).padStart(2, "0")}`) : null; showLeg(i == null ? n - 1 : i); };
-  main.subscribeCrosshairMove(onMove); sub.subscribeCrosshairMove(onMove);
-  const ro = new ResizeObserver(() => { const w = el.clientWidth; if (w && Math.abs(w - main.options().width) > 2) { main.applyOptions({ width: w }); sub.applyOptions({ width: w }); } });
-  ro.observe(el);
-  st.cleanup = () => { ro.disconnect(); try { main.remove(); sub.remove(); } catch (e) { } };
+  const charts = [[main, K, i => d.c[i]]], subLegs = {};
+  const rgba = (g, a) => g ? `rgba(22,163,74,${a})` : `rgba(220,38,38,${a})`;
+  subs.forEach((k, j) => {
+    const ch = lwChart(el.querySelector(`.lwsub[data-k="${k}"]`), W, 120 + (j === subs.length - 1 ? 24 : 0), { axis: j === subs.length - 1 }); let s, L;
+    if (k === "VOL") { s = ch.addHistogramSeries({ ...LW_QUIET, priceFormat: { type: "volume" } }); s.setData(T.map((t, i) => ({ time: t, value: d.v[i], color: rgba(d.c[i] >= d.o[i], .55) }))); L = [["成交量", d.v, "#475569"]]; if (I) { lwLine(ch, T, I.volma, "#334155"); L.push(["均量20", I.volma, "#334155"]); } }
+    if (k === "MACD") { s = ch.addHistogramSeries(LW_QUIET); s.setData(T.map((t, i) => I.hist[i] == null ? { time: t } : { time: t, value: I.hist[i], color: rgba(I.hist[i] >= 0, .6) })); lwLine(ch, T, I.macd, "#2563eb"); lwLine(ch, T, I.sig, "#f59e0b"); L = [["MACD", I.macd, "#2563eb"], ["Signal", I.sig, "#f59e0b"], ["柱", I.hist, "#475569"]]; }
+    if (k === "RSI") { s = lwLine(ch, T, I.rsi, "#7c3aed", 2); lwHline(s, 70); lwHline(s, 30); lwLine(ch, T, I.mfi, "#0891b2"); L = [["RSI14", I.rsi, "#7c3aed"], ["MFI", I.mfi, "#0891b2"]]; }
+    if (k === "KDJ") { s = lwLine(ch, T, I.K, "#2563eb"); lwHline(s, 80); lwHline(s, 20); lwLine(ch, T, I.D, "#f59e0b"); lwLine(ch, T, I.J, "#7c3aed"); L = [["K", I.K, "#2563eb"], ["D", I.D, "#f59e0b"], ["J", I.J, "#7c3aed"]]; }
+    if (k === "ADX") { s = lwLine(ch, T, I.adx, "#111827", 2); lwHline(s, 25); lwLine(ch, T, I.pdi, up); lwLine(ch, T, I.mdi, dn); L = [["ADX", I.adx, "#111827"], ["+DI", I.pdi, up], ["-DI", I.mdi, dn]]; }
+    subLegs[k] = L; const a0 = L[0][1]; charts.push([ch, s, i => a0[i] ?? 0]);
+  });
+  const fmt = v => v == null || !isFinite(v) ? "-" : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v.toFixed(2);
+  const row = L => L.map(([k, a, c]) => `<span style="color:${c}">${k} ${fmt(a[i0])}</span>`).join(" "); let i0 = n - 1;
+  const leg = el.querySelector(".lwleg");
+  lwLink(charts, T, i => {
+    i0 = i; const ch = i > 0 ? (d.c[i] / d.c[i - 1] - 1) * 100 : 0;
+    leg.innerHTML = `<b>${T[i]}</b> 开 ${fmt(d.o[i])} 高 ${fmt(d.h[i])} 低 ${fmt(d.l[i])} 收 <b class="${ch >= 0 ? "up" : "down"}">${fmt(d.c[i])} ${ch >= 0 ? "+" : ""}${ch.toFixed(2)}%</b><br>${row(legs)} ${(EVT[i] || []).join("；")}`;
+    for (const k of subs) el.querySelector(`.lwleg2[data-k="${k}"]`).innerHTML = row(subLegs[k]);
+  });
+  main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - LW_TF.find(x => x[0] === tf)[1]), to: n + (one ? 1 : 4) });
+  if (!I) hint.push("上市时间短，只显示 K 线和成交量。");
+  hint.push(one ? "单指左右拖动看历史，双指缩放，按住不放看每天的数值，松手后点一下图表退出。" : "拖动看历史，滚轮缩放，双击坐标轴还原。鼠标指到哪天，上方就显示那天的数值和信号。");
+  el.querySelector(".lwhint").innerHTML = hint.join(" ");
+  lwFit(el, charts.map(c => c[0]));
 }
 
 // ================= 周线变盘 + 新闻催化 =================
@@ -1360,7 +1380,7 @@ function turnCalc(d, opt = {}) {
     if (nw) { const nm = [...new Set(nw.ev.map(e => e.k))].join("、"); L.push({ k: "新闻催化", ok: !nw.ev.length || !nw.tone ? 0 : nw.tone === s ? 1 : -1, tx: !nw.ev.length ? "当时没有明显催化" : `${nm}，${nw.tone > 0 ? "偏多" : nw.tone < 0 ? "偏空" : "多空不明"}` }); }
     return L;
   };
-  const zones = [], ev = [];
+  const zones = [], ev = [], act = new Array(n).fill(null); // act：每周收盘时正在等突破的箱体
   let z = null, run = 0, pos = null;
   const box = () => { const e = z.last, s = Math.max(0, Math.min(z.s, e - TW.BOX + 1), e - TW.BOXMAX + 1); z.from = s; z.hi = Math.max(...w.h.slice(s, e + 1)); z.lo = Math.min(...w.l.slice(s, e + 1)); };
   for (let i = 0; i < n; i++) {
@@ -1385,10 +1405,11 @@ function turnCalc(d, opt = {}) {
     }
     // 3) 新的密集区
     run = sp[i] <= TW.TH ? run + 1 : 0;
-    if (!z && !pos && run >= TW.RUN) { z = { s: i - run + 1, last: i }; box(); zones.push(z); }
+    if (!z && !pos && run >= TW.RUN) { z = { s: i - run + 1, last: i, born: i }; box(); zones.push(z); }
+    if (z) act[i] = { z, hi: z.hi, lo: z.lo };
   }
   let L = n - 1; while (L > 0 && !w.done[L]) L--;
-  return { w, n, L, M, bg, atr, sp, tight, zones, ev, z, pos, CA, checks, newsAt };
+  return { w, n, L, M, bg, atr, sp, tight, zones, ev, act, z, pos, CA, checks, newsAt };
 }
 
 // 历史检验：只看这只股票自己的突破，和任意一周买入比
@@ -1403,11 +1424,23 @@ function turnStats(R, H = 8) {
   return { H, base: avg(base), baseUp: base.length ? base.filter(x => x > 0).length / base.length : null, up: side(true), dn: side(false), years: (L - 30) / 52 };
 }
 
+// ---- 股价位置 ----
+// 94 只美股（含多只长期下跌的）1980–2026 的周线：每个"正在等突破"的周，之后先从箱顶走出去的比例（%）。
+// 行 = 箱体在近 3 年高低区间里的位置（低/中/高），列 = 收盘在箱体里的位置（下/中/上）。共 57788 周，不分位置的平均是 61%
+const TW_ODDS = [[37, 61, 83], [38, 60, 79], [37, 61, 80]], TW_ODDS_ROW = [62, 60, 62], TW_ODDS_ALL = 61;
+const third = v => v < 1 / 3 ? 0 : v < 2 / 3 ? 1 : 2;
+function turnPlace(R, i, b) {
+  const s = Math.max(0, i - 155); if (!b || i - s < 51) return null; // 不到一年的数据不谈高低位
+  const hi = Math.max(...R.w.h.slice(s, i + 1)), lo = Math.min(...R.w.l.slice(s, i + 1));
+  const big = Math.max(0, Math.min(1, ((b.hi + b.lo) / 2 - lo) / (hi - lo))), inb = Math.max(0, Math.min(1, (R.w.c[i] - b.lo) / (b.hi - b.lo)));
+  return { big, inb, k: third(big), j: third(inb), yrs: Math.min(3, (i - s + 1) / 52), name: ["低位", "中位", "高位"][third(big)] };
+}
+
 // ---- 解读 ----
 function turnRead(R, T) {
   const { w, L, n, sp, tight, z, pos, M } = R, p = w.c[n - 1], live = L < n - 1, out = [];
   const px = x => num(x), wk = i => w.t[i].slice(5), nw = R.newsAt(n - 1);
-  let label, short, tone = "neutral", checks = null;
+  let label, short, place = null, tone = "neutral", checks = null;
   if (pos) {
     const edge = pos.up ? pos.z.hi : pos.z.lo, k = L - pos.i;
     checks = pos.checks; const yes = checks.filter(c => c.ok > 0).length, bad = checks.filter(c => c.ok < 0).length;
@@ -1416,6 +1449,8 @@ function turnRead(R, T) {
     short = `${pos.up ? "向上突破" : "向下跌破"} ${yes}/${checks.length}`;
     label = `${pos.up ? "向上突破" : "向下跌破"}，${lv}（${yes}/${checks.length} 项支持）`;
     out.push(`<b>${w.t[pos.i]} 那周</b>收盘 ${px(w.c[pos.i])}，${pos.up ? "站上" : "跌破"}了均线密集区的箱体（${px(pos.z.lo)}–${px(pos.z.hi)}），${k ? `到现在 ${k} 周` : "就是最近收盘的这一周"}，现价 ${px(p)}。`);
+    place = turnPlace(R, pos.i - 1, pos.z);
+    if (place) out.push(`<b>股价位置：</b>突破前，箱体在近 ${place.yrs.toFixed(0)} 年高低区间的${place.name}（${(place.big * 100).toFixed(0)}%）。${pos.up ? "历史上低、中、高位的向上突破，都有六成左右在 8 周内收回箱体，所以低位突破也要等确认。" : "历史上向下跌破有七成左右在 8 周内收回箱体，低位略少一些，所以别急着追空。"}`);
     out.push(pos.retest ? `${wk(pos.retest)} 那周${pos.up ? "回踩箱顶并守住" : "反抽箱底没能站回去"}，假突破的概率降低。` : `还没有出现${pos.up ? "回踩" : "反抽"}，${pos.up ? "回踩箱顶不破" : "反抽箱底不过"}会更可靠。`);
     out.push(`<b>什么情况算错：</b>周收盘${pos.up ? "跌回" : "站回"} ${px(edge)} ${pos.up ? "下方" : "上方"}，就按假突破处理。`);
     if (live && (pos.up ? p < edge : p > edge)) out.push(`<b class="warn">注意：本周还没收盘，现价暂时回到了箱体里。</b>`);
@@ -1423,6 +1458,8 @@ function turnRead(R, T) {
     const on = sp[L] <= TW.TH; short = z.fake ? "假突破，回箱体" : on ? "纠缠中" : "散开未突破";
     label = z.fake ? `${z.fake.up ? "向上" : "向下"}假突破后回到箱体，继续等方向` : on ? "周线均线纠缠中，方向未定" : "均线开始散开，但价格还没走出箱体";
     out.push(`MA5/10/20/30 周线${on ? "挤在一起" : "已经散开"}，纠缠度 <b>${tight[L].toFixed(0)}</b>（满分 100，50 以上算密集）。${on ? "这说明波动可能要放大，但不预示方向。" : `散开后 ${TW.WAIT} 周内还没走出箱体，这次纠缠就作废。`}`);
+    place = turnPlace(R, L, z);
+    if (place) out.push(`<b>股价位置：</b>箱体在近 ${place.yrs.toFixed(0)} 年高低区间的<b>${place.name}</b>（${(place.big * 100).toFixed(0)}%），最近周收盘在箱体的${["下部", "中部", "上部"][place.j]}（${(place.inb * 100).toFixed(0)}%）。历史上这种组合先向上走出箱体的占 <b>${TW_ODDS[place.k][place.j]}%</b>，不分位置的平均是 ${TW_ODDS_ALL}%。${place.k === 0 ? "低位纠缠可能是筑底，也可能是下跌中继，历史上并没有更容易向上。" : place.k === 2 ? "高位纠缠可能是上涨中的休整，也可能是见顶，历史上并没有更容易向下。" : ""}`);
     out.push(`<b>等什么：</b>周收盘站上 <b class="up">${px(z.hi)}</b>（距现价 ${P(z.hi / p - 1)}）算向上突破，跌破 <b class="down">${px(z.lo)}</b>（${P(z.lo / p - 1)}）算向下跌破。在这之前，箱体里的金叉死叉不用当真。`);
     if (live && (p > z.hi || p < z.lo)) out.push(`<b class="warn">本周还没收盘，现价暂时${p > z.hi ? "站上箱顶" : "跌破箱底"}，要等周收盘才算数。</b>`);
   } else {
@@ -1439,7 +1476,7 @@ function turnRead(R, T) {
   }
   const S = turnStats(R), st = (x, up) => !x.n ? `${up ? "向上突破" : "向下跌破"}没有出现过` : `${up ? "向上突破" : "向下跌破"} ${x.n} 次，其中 ${x.fail} 次在 ${TW.TRACK} 周内变成假突破${x.m ? `；${S.H} 周后${up ? "上涨" : "下跌"}的占 ${(x.win * 100).toFixed(0)}%，平均 ${P(x.avg)}` : ""}`;
   const hist = `${esc(T)} 过去 ${S.years.toFixed(0)} 年：${st(S.up, true)}。${st(S.dn, false)}。同期任意一周买入，${S.H} 周后上涨的占 ${(S.baseUp * 100).toFixed(0)}%，平均 ${P(S.base)}。${Math.min(S.up.n, S.dn.n) < 10 ? "样本很少，只能当参考。" : ""}早年没有新闻数据，所以这里只检验了价格突破，没有检验新闻催化。`;
-  return { label, short, tone, checks, html: out.map(x => `<p>${x}</p>`).join(""), hist, text: `${label}。${out.join(" ")} ${checks ? "突破那周的确认项：" + checks.map(c => `${c.k}（${c.ok > 0 ? "支持" : c.ok < 0 ? "不支持" : "中性"}）${c.tx}`).join("；") + "。" : ""}历史：${hist}`.replace(/<[^>]+>/g, "") };
+  return { label, short, place, tone, checks, html: out.map(x => `<p>${x}</p>`).join(""), hist, text: `${label}。${out.join(" ")} ${checks ? "突破那周的确认项：" + checks.map(c => `${c.k}（${c.ok > 0 ? "支持" : c.ok < 0 ? "不支持" : "中性"}）${c.tx}`).join("；") + "。" : ""}历史：${hist}`.replace(/<[^>]+>/g, "") };
 }
 
 // 按需计算并缓存；周线不足 34 根算不出 MA30 和密集区
@@ -1471,24 +1508,25 @@ function turnHtml(C) {
       <p><b>圆点</b>是新闻催化，绿色偏多、红色偏空、灰色不明。字代表类型：${EV_TYPES.map(e => `${e.ch}=${e.k}`).join("，")}。同一周至少 3 条同类标题、来自至少 2 家媒体，而且明显多于平时，才会标出来。</p>
       <p><b>下方副图</b>：紫色是纠缠度，超过虚线（50）算密集；柱子是当周催化的净方向。</p>
       <p class="muted">局限：新闻只看标题，用词典判断多空，会有误判；新闻只能取到近 8 周，更早的突破没有新闻确认。这个指标不计入综合评分，仅供参考，不构成投资建议。</p></div></details>
-    ${read ? `<details><summary>这个信号在 ${esc(C.r.ticker)} 上准不准</summary><p class="muted">${read.hist}</p></details>` : ""}`;
+    ${read ? `<details><summary>这个信号在 ${esc(C.r.ticker)} 上准不准</summary><p class="muted">${read.hist}</p>
+      <p><b>底部纠缠是不是更容易向上？</b>用 94 只美股 1980 年以来的周线检验，答案是没有明显区别。真正有区别的是收盘离箱体哪一边近，这有一部分是因为离得近本来就更容易先碰到。</p>
+      <div class="scroll"><table class="small"><tr><th class="l">先向上走出箱体的比例</th><th>收盘在箱体下部</th><th>中部</th><th>上部</th><th>合计</th></tr>${["低位", "中位", "高位"].map((x, k) => `<tr${read.place && read.place.k === k && !X.R.pos ? ' class="best"' : ""}><td class="l">箱体在近 3 年的${x}</td>${TW_ODDS[k].map(v => `<td>${v}%</td>`).join("")}<td><b>${TW_ODDS_ROW[k]}%</b></td></tr>`).join("")}</table></div>
+      <p class="muted">先向上走出箱体不等于赚钱：不管在哪个位置，26 周后上涨的都在六成左右，和平时买入差不多。样本只有现在还在交易的公司，没有退市的，所以低位的结果可能还偏乐观。</p></details>` : ""}`;
 }
 
-// ---- 周 K 线图（电脑和手机共用 Lightweight Charts，不依赖国外 CDN） ----
+// ---- 周 K 线图 ----
 const TWS = new WeakMap();
 const TW_TF = [["1Y", 52], ["2Y", 104], ["5Y", 260], ["全部", 1e9]];
 const TW_TOG = [["MA", "均线"], ["BOX", "箱体"], ["SIG", "变盘"], ["NEWS", "新闻"]];
 const TW_COL = ["#f59e0b", "#2563eb", "#0891b2", "#7c3aed"];
-const turnClean = el => { const s = TWS.get(el); if (s && s.cleanup) { s.cleanup(); s.cleanup = null; } };
 
 function turnMount(el, C) {
-  turnClean(el);
+  lwClean(el);
   const X = turnFor(C);
   if (!X || !X.read) { el.innerHTML = '<p class="muted">上市时间太短，画不出周线变盘图。</p>'; return; }
-  if (!window.LightweightCharts) { el.innerHTML = '<p class="muted">图表库加载失败，请刷新页面重试。</p>'; return; }
+  if (!lwReady(el)) return;
   const st = TWS.get(el) || { tf: isMobile() ? "1Y" : "2Y", tog: new Set(TW_TOG.map(x => x[0])) }; TWS.set(el, st);
-  const btn = (k, on, lab, a) => `<button data-${a}="${k}" class="${on ? "on" : ""}">${lab}</button>`;
-  el.innerHTML = `<div class="lwbar">${TW_TF.map(([k]) => btn(k, k === st.tf, k, "tf")).join("")}<i class="twsep"></i>${TW_TOG.map(([k, l]) => btn(k, st.tog.has(k), l, "tg")).join("")}</div>
+  el.innerHTML = `<div class="lwbar">${TW_TF.map(([k]) => lwBtn(k, k === st.tf, k, "tf")).join("")}<i class="twsep"></i>${TW_TOG.map(([k, l]) => lwBtn(k, st.tog.has(k), l, "tg")).join("")}</div>
     <div class="lwleg"></div><div class="lwmain"></div><div class="lwleg2"></div><div class="lwsub"></div>`;
   el.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -1500,38 +1538,19 @@ function turnMount(el, C) {
 }
 
 function turnDraw(el, R, st) {
-  const LC = LightweightCharts, { w, n, M } = R, T = w.t, W = el.clientWidth || window.innerWidth - 40, up = "#16a34a", dn = "#dc2626", on = k => st.tog.has(k);
-  const base = {
-    width: W, localization: { locale: "zh-CN" }, layout: { background: { color: "#ffffff" }, textColor: "#475569", fontSize: 11 }, grid: { vertLines: { color: "#f1f5f9" }, horzLines: { color: "#f1f5f9" } },
-    rightPriceScale: { borderColor: "#e2e8f0", minimumWidth: 64 }, timeScale: { borderColor: "#e2e8f0", rightOffset: 2, fixLeftEdge: true, lockVisibleTimeRangeOnResize: true, minBarSpacing: 0.5 },
-    crosshair: { mode: LC.CrosshairMode.Normal }, handleScroll: { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
-    handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: false }, axisDoubleClickReset: true }, kineticScroll: { touch: true, mouse: false },
-  };
-  const main = LC.createChart(el.querySelector(".lwmain"), { ...base, height: isMobile() ? Math.round(Math.min(380, Math.max(280, W * 0.85))) : 440, timeScale: { ...base.timeScale, visible: false } });
-  const sub = LC.createChart(el.querySelector(".lwsub"), { ...base, height: 150 });
-  const quiet = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-  const ser = a => a.map((v, i) => v == null ? { time: T[i] } : { time: T[i], value: v });
-  const vol = main.addHistogramSeries({ ...quiet, priceScaleId: "vol", priceFormat: { type: "volume" } });
+  const { w, n, M } = R, T = w.t, W = el.clientWidth || window.innerWidth - 40, up = LW_UP, dn = LW_DN, on = k => st.tog.has(k);
+  const main = lwChart(el.querySelector(".lwmain"), W, isMobile() ? Math.round(Math.min(380, Math.max(280, W * 0.85))) : 440, { axis: false });
+  const sub = lwChart(el.querySelector(".lwsub"), W, 150);
+  const vol = main.addHistogramSeries({ ...LW_QUIET, priceScaleId: "vol", priceFormat: { type: "volume" } });
   main.priceScale("vol").applyOptions({ scaleMargins: { top: 0.86, bottom: 0 } });
   vol.setData(T.map((t, i) => ({ time: t, value: w.v[i], color: w.c[i] >= w.o[i] ? "rgba(22,163,74,.22)" : "rgba(220,38,38,.22)" })));
   const K = main.addCandlestickSeries({ upColor: up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn, priceLineVisible: false });
   K.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.16 } });
   K.setData(T.map((t, i) => ({ time: t, open: w.o[i], high: w.h[i], low: w.l[i], close: w.c[i] })));
-  if (on("MA")) M.forEach((a, j) => main.addLineSeries({ ...quiet, color: TW_COL[j], lineWidth: j === 3 ? 2 : 1 }).setData(ser(a)));
+  if (on("MA")) M.forEach((a, j) => lwLine(main, T, a, TW_COL[j], j === 3 ? 2 : 1));
   if (on("BOX")) {
     const cur = R.z || (R.pos && R.pos.z);
-    K.attachPrimitive({
-      updateAllViews() { }, paneViews: () => [{ zOrder: () => "bottom", renderer: () => ({ draw: target => target.useBitmapCoordinateSpace(s => {
-        const ts = main.timeScale(), c = s.context, hx = s.horizontalPixelRatio, vy = s.verticalPixelRatio, half = ts.options().barSpacing / 2;
-        for (const z of R.zones) {
-          const x0 = ts.timeToCoordinate(T[z.draw ?? z.from]), x1 = ts.timeToCoordinate(T[z.last]), y0 = K.priceToCoordinate(z.hi), y1 = K.priceToCoordinate(z.lo);
-          if ([x0, x1, y0, y1].some(v => v == null)) continue;
-          const a = [(x0 - half) * hx, y0 * vy, (x1 - x0 + 2 * half) * hx, (y1 - y0) * vy];
-          c.fillStyle = z === cur ? "rgba(245,158,11,.22)" : "rgba(245,158,11,.12)"; c.fillRect(...a);
-          c.strokeStyle = z === cur ? "#d97706" : "rgba(217,119,6,.5)"; c.lineWidth = hx; c.strokeRect(...a);
-        }
-      }) }) }],
-    });
+    lwBoxes(main, K, R.zones.map(z => ({ a: T[z.draw ?? z.from], b: T[z.last], hi: z.hi, lo: z.lo, fill: z === cur ? "rgba(245,158,11,.22)" : "rgba(245,158,11,.12)", line: z === cur ? "#d97706" : "rgba(217,119,6,.5)" })));
     if (cur) [["箱顶", cur.hi], ["箱底", cur.lo]].forEach(([title, price]) => K.createPriceLine({ price, title: isMobile() ? "" : title, color: "#d97706", lineWidth: 1, lineStyle: 2, axisLabelVisible: true }));
   }
   const mk = [], EVT = {};
@@ -1548,48 +1567,38 @@ function turnDraw(el, R, st) {
   K.setMarkers(mk.sort((a, b) => a.i - b.i).map(({ i, ...x }) => ({ time: T[i], ...x })));
   // 副图：上半是纠缠度，下半是新闻催化方向
   const fix = (a, b) => ({ autoscaleInfoProvider: () => ({ priceRange: { minValue: a, maxValue: b } }) });
-  const ta = sub.addBaselineSeries({ ...quiet, ...fix(0, 100), baseValue: { type: "price", price: 0 }, topLineColor: "#7c3aed", lineWidth: 1, topFillColor1: "rgba(124,58,237,.4)", topFillColor2: "rgba(124,58,237,.06)", priceFormat: { type: "custom", minMove: 1, formatter: v => v < 0 ? "" : v.toFixed(0) } });
-  ta.setData(ser(R.tight)); ta.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.42 } });
+  const ta = sub.addBaselineSeries({ ...LW_QUIET, ...fix(0, 100), baseValue: { type: "price", price: 0 }, topLineColor: "#7c3aed", lineWidth: 1, topFillColor1: "rgba(124,58,237,.4)", topFillColor2: "rgba(124,58,237,.06)", priceFormat: { type: "custom", minMove: 1, formatter: v => v < 0 ? "" : v.toFixed(0) } });
+  ta.setData(lwSer(T, R.tight)); ta.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.42 } });
   ta.createPriceLine({ price: 50, color: "#94a3b8", lineWidth: 1, lineStyle: 2, axisLabelVisible: true });
-  const nb = sub.addHistogramSeries({ ...quiet, ...fix(-1, 1), priceScaleId: "news", base: 0 });
+  const nb = sub.addHistogramSeries({ ...LW_QUIET, ...fix(-1, 1), priceScaleId: "news", base: 0 });
   nb.setData(T.map((t, i) => { const v = R.CA && R.CA.by[w.mon[i]]; return v && v.ev.length ? { time: t, value: Math.abs(v.net) < 0.08 ? 0.08 : v.net, color: EVC(v.tone) } : { time: t }; }));
   sub.priceScale("news").applyOptions({ scaleMargins: { top: 0.64, bottom: 0.02 } });
-  let lock = false;
-  const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (lock || !r) return; lock = true; b.timeScale().setVisibleLogicalRange(r); lock = false; });
-  sync(main, sub); sync(sub, main);
-  main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - TW_TF.find(x => x[0] === st.tf)[1]), to: n + (isMobile() ? 2 : 5) });
-  const idx = new Map(T.map((t, i) => [t, i])), leg = el.querySelector(".lwleg"), leg2 = el.querySelector(".lwleg2");
+  const leg = el.querySelector(".lwleg"), leg2 = el.querySelector(".lwleg2");
   const show = i => {
-    const ch = i ? (w.c[i] / w.c[i - 1] - 1) * 100 : 0, v = R.CA && R.CA.by[w.mon[i]];
+    const ch = i ? (w.c[i] / w.c[i - 1] - 1) * 100 : 0, v = R.CA && R.CA.by[w.mon[i]], pl = turnPlace(R, i, R.act[i]);
     leg.innerHTML = `<b>${T[i]} 周${w.done[i] ? "" : "（未收盘）"}</b> 开 ${f2(w.o[i])} 高 ${f2(w.h[i])} 低 ${f2(w.l[i])} 收 <b class="${ch >= 0 ? "up" : "down"}">${f2(w.c[i])} ${ch >= 0 ? "+" : ""}${ch.toFixed(2)}%</b><br>${M.map((a, j) => `<span style="color:${TW_COL[j]}">MA${TW.MAS[j]} ${f2(a[i])}</span>`).join(" ")} ${(EVT[i] || []).map(x => `<b>${esc(x)}</b>`).join(" · ")}`;
-    leg2.innerHTML = `<span style="color:#7c3aed">纠缠度 ${f0(R.tight[i])}</span><span>新闻催化 ${!R.CA || w.mon[i] < R.CA.from ? "无数据" : v && v.ev.length ? (v.tone > 0 ? "偏多" : v.tone < 0 ? "偏空" : "不明") : "无"}</span>`;
+    leg2.innerHTML = `<span style="color:#7c3aed">纠缠度 ${f0(R.tight[i])}</span>${pl ? `<span>箱体在近 ${pl.yrs.toFixed(0)} 年的${pl.name}（${(pl.big * 100).toFixed(0)}%），收盘在箱体 ${(pl.inb * 100).toFixed(0)}% 处</span>` : ""}<span>新闻催化 ${!R.CA || w.mon[i] < R.CA.from ? "无数据" : v && v.ev.length ? (v.tone > 0 ? "偏多" : v.tone < 0 ? "偏空" : "不明") : "无"}</span>`;
   };
-  show(n - 1);
-  const move = p => { const i = p && p.time != null ? idx.get(typeof p.time === "string" ? p.time : `${p.time.year}-${String(p.time.month).padStart(2, "0")}-${String(p.time.day).padStart(2, "0")}`) : null; show(i ?? n - 1); };
-  main.subscribeCrosshairMove(move); sub.subscribeCrosshairMove(move);
-  const ro = new ResizeObserver(() => { const x = el.clientWidth; if (x && Math.abs(x - main.options().width) > 2) { main.applyOptions({ width: x }); sub.applyOptions({ width: x }); } });
-  ro.observe(el);
-  st.cleanup = () => { ro.disconnect(); try { main.remove(); sub.remove(); } catch (e) { } };
+  lwLink([[main, K, i => w.c[i]], [sub, ta, i => R.tight[i] ?? 0]], T, show);
+  main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - TW_TF.find(x => x[0] === st.tf)[1]), to: n + (isMobile() ? 2 : 5) });
+  lwFit(el, [main, sub]);
 }
 
 function addTurn(card, C) {
   try {
     const h = turnHtml(C); if (!h) return;
     card.querySelector(".chart").insertAdjacentHTML("beforebegin", `<div class="panel soft turn">${h}</div>`);
-    const el = card.querySelector(".twchart"); if (el) turnMount(el, C);
+    const el = card.querySelector(".twchart"); lwLazy(el, () => turnMount(el, C));
   } catch (e) { console.error(e); }
 }
 
 // ================= 图表工作台 =================
 const CTX = {}; let MKT = null;
-const WB = { t: null, tf: "1Y", ind: new Set(["MA20", "MA50", "MA200", "SIG", "VOL", "MACD", "RSI"]), cmp: false, turn: false, cmpSet: new Set() };
-const TFS = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252], ["3Y", 756], ["5Y", 1260], ["全部", 1e9]];
-const INDS = [["MA20", "MA20"], ["MA50", "MA50"], ["MA200", "MA200"], ["BB", "布林带"], ["ST", "Supertrend"], ["LV", "支撑/阻力"], ["SIG", "有效信号"], ["CHAN", "缠论"], ["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
-const isWide = () => window.innerWidth >= 900;
+const WB = { t: null, tf: "1Y", cmp: false, turn: false, cmpSet: new Set() };
 
 function wbInit() {
   const ks = Object.keys(CTX);
-  if (!ks.length || !window.Plotly) { document.getElementById("wb").style.display = "none"; return; }
+  if (!ks.length) { document.getElementById("wb").style.display = "none"; return; }
   WB.t = ks.find(k => !CTX[k].short && !CTX[k].mkt) || ks[0];
   WB.cmpSet = new Set(ks.filter(k => !CTX[k].mkt).slice(0, 6));
   const ctl = document.getElementById("wbctl");
@@ -1602,147 +1611,63 @@ function wbInit() {
   ctl.addEventListener("change", e => {
     const x = e.target;
     if (x.id === "wbt") WB.t = x.value;
-    if (x.dataset.i) x.checked ? WB.ind.add(x.dataset.i) : WB.ind.delete(x.dataset.i);
     if (x.dataset.c) x.checked ? WB.cmpSet.add(x.dataset.c) : WB.cmpSet.delete(x.dataset.c);
     wbDraw();
   });
-  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(wbDraw, 300); });
-  wbCtl(); wbDraw();
+  // 宽度变化由图表自己适应，只有在手机版和电脑版之间切换时才重画
+  let mob = isMobile(), rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (mob !== isMobile()) { mob = isMobile(); wbCtl(); wbDraw(); } }, 300); });
+  wbCtl(); lwLazy(document.getElementById("wbchart"), () => { if (!LWCLEAN.has(document.getElementById("wbchart"))) wbDraw(); });
 }
 
 function wbCtl() {
   const ks = Object.keys(CTX);
-  const btn = (attr, v, on, label) => `<button data-${attr}="${v}" class="${on ? "on" : ""}">${label}</button>`;
   document.getElementById("wbctl").innerHTML = `<div class="wbbar">
-    <span class="grp"><span class="lab">模式</span>${btn("m", 0, !WB.cmp && !WB.turn, "单只 K 线")}${btn("m", 2, WB.turn, "周线变盘")}${btn("m", 1, WB.cmp, "多只对比")}</span>
-    ${WB.cmp ? `<span class="grp"><span class="lab">对比</span>${ks.map(k => `<label><input type="checkbox" data-c="${esc(k)}" ${WB.cmpSet.has(k) ? "checked" : ""}> ${esc(k)}</label>`).join("")}</span>`
-      : `<span class="grp"><span class="lab">股票</span><select id="wbt">${ks.map(k => `<option value="${esc(k)}" ${k === WB.t ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></span>`}
-    ${WB.turn || (!WB.cmp && isMobile()) ? "" : `<span class="grp"><span class="lab">时间</span>${TFS.map(([k]) => btn("tf", k, k === WB.tf, k)).join("")}</span>`}</div>
-    ${WB.cmp || WB.turn || isMobile() ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}${mgHtml()}`;
+    <span class="grp"><span class="lab">模式</span>${lwBtn(0, !WB.cmp && !WB.turn, "单只 K 线", "m")}${lwBtn(2, WB.turn, "周线变盘", "m")}${lwBtn(1, WB.cmp, "多只对比", "m")}</span>
+    ${WB.cmp ? `<span class="grp"><span class="lab">对比</span>${ks.map(k => `<label><input type="checkbox" data-c="${esc(k)}" ${WB.cmpSet.has(k) ? "checked" : ""}> ${esc(k)}</label>`).join("")}</span>
+      <span class="grp"><span class="lab">时间</span>${LW_TF.map(([k]) => lwBtn(k, k === WB.tf, k, "tf")).join("")}</span>`
+      : `<span class="grp"><span class="lab">股票</span><select id="wbt">${ks.map(k => `<option value="${esc(k)}" ${k === WB.t ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></span>`}</div>${mgHtml()}`;
   mgBind();
 }
 
 function wbDraw() {
-  const el = document.getElementById("wbchart");
-  Plotly.purge(el); turnClean(el); el.onclick = null; el.innerHTML = "";
-  if (WB.turn && CTX[WB.t]) { const X = turnFor(CTX[WB.t]); document.getElementById("wbnote").innerHTML = X && X.read ? `<b>${esc(X.read.label)}</b>。橙色方框是均线密集区，箭头是周收盘突破，圆点是新闻催化。完整解读在「个股」页。` : ""; turnMount(el, CTX[WB.t]); return; }
-  if (!WB.cmp && isMobile() && CTX[WB.t]) { document.getElementById("wbnote").innerHTML = ""; lwMount(el, CTX[WB.t], { tf: WB.tf === "5Y" ? "全部" : WB.tf }); return; }
-  try { WB.cmp ? wbCompare(el) : wbSingle(el); } catch (e) { console.error(e); el.innerHTML = `<p class="down">图表出错：${esc(e.message)}</p>`; }
+  const el = document.getElementById("wbchart"), note = document.getElementById("wbnote"), C = CTX[WB.t];
+  lwClean(el); el.onclick = null; el.innerHTML = ""; note.innerHTML = "";
+  try {
+    if (WB.cmp) return wbCompare(el, note);
+    if (!WB.turn) return lwMount(el, C);
+    const X = turnFor(C);
+    if (X && X.read) note.innerHTML = `<b>${esc(X.read.label)}</b>。橙色方框是均线密集区，箭头是周收盘突破，圆点是新闻催化。完整解读在「个股」页。`;
+    turnMount(el, C);
+  } catch (e) { console.error(e); el.innerHTML = `<p class="down">图表出错：${esc(e.message)}</p>`; }
 }
 
-const wbBars = () => TFS.find(x => x[0] === WB.tf)[1];
-const wbHeight = panes => isWide() ? Math.max(560, Math.min(980, window.innerHeight * 0.82, 430 + panes * 130)) : 380 + panes * 95;
-const RB = [{ bounds: ["sat", "mon"] }];
-
-function wbSingle(el) {
-  const C = CTX[WB.t], d = C.d, I = C.I, n = d.c.length;
-  const s = Math.max(0, n - wbBars()), cut = a => a.slice(s), x = cut(d.t);
-  const up = "#16a34a", dn = "#dc2626", on = k => WB.ind.has(k) && I;
-  const subs = [["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]].filter(([k]) => k === "VOL" ? WB.ind.has(k) : on(k));
-  // 价格区占 3 份，每个副图 1 份
-  const gap = 0.025, tot = 3 + subs.length, unit = (1 - gap * subs.length) / tot;
-  const dom = {}; let top = 1;
-  dom.y = [top - 3 * unit, top]; top -= 3 * unit + gap;
-  subs.forEach(([k], j) => { dom[k] = [Math.max(0, top - unit), top]; top -= unit + gap; });
-  const yname = {}; subs.forEach(([k], j) => yname[k] = "y" + (j + 2));
-  const line = (y, name, color, ax = "y", ex = {}) => ({ x, y: cut(y), name, type: "scatter", mode: "lines", line: { width: 1.3, color, ...(ex.line || {}) }, ...ex, yaxis: ax, hoverlabel: { namelength: -1 } });
-  const T = [];
-  const candles = x.length <= 1300;
-  T.push(candles ? { x, open: cut(d.o), high: cut(d.h), low: cut(d.l), close: cut(d.c), type: "candlestick", name: WB.t, increasing: { line: { color: up, width: 1 } }, decreasing: { line: { color: dn, width: 1 } } }
-    : line(d.c, WB.t + " 收盘", "#0f172a"));
-  if (on("MA20")) T.push(line(I.ma20, "MA20", "#f59e0b"));
-  if (on("MA50")) T.push(line(I.ma50, "MA50", "#2563eb"));
-  if (on("MA200")) T.push(line(I.ma200, "MA200", "#7c3aed", "y", { line: { width: 1.8 } }));
-  if (on("BB")) { T.push(line(I.bbu, "布林上轨", "#9ca3af", "y", { line: { width: 0.8, dash: "dot" } })); T.push(line(I.bbl, "布林下轨", "#9ca3af", "y", { line: { width: 0.8, dash: "dot" }, fill: "tonexty", fillcolor: "rgba(156,163,175,0.1)" })); }
-  if (on("ST")) { T.push(line(I.st.map((v, i) => I.stUp[i] ? v : null), "Supertrend多", up, "y", { line: { width: 1.5, dash: "dash" } })); T.push(line(I.st.map((v, i) => I.stUp[i] ? null : v), "Supertrend空", dn, "y", { line: { width: 1.5, dash: "dash" } })); }
-  const shapes = [], ann = [];
-  const hline = (ax, y, color, dash = "dot", w = 1) => shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, yref: ax, y0: y, y1: y, line: { color, dash, width: w } });
-  let sigNote = "";
-  if (on("SIG") && C.ES) {
-    // 只标历史上对这只股票有效的信号（样本 ≥8 次、20 日超额方向正确且 >1%）
-    const good = C.ES.rows.filter(r => r.n >= 8 && ((r.tone === "bull" && r.edge20 > 0.01) || (r.tone === "bear" && r.edge20 < -0.01)));
-    for (const g of good) {
-      const xs = [], ys = [], tx = []; let last = -99;
-      for (let i = Math.max(s, 1); i < n; i++) if (g.f(i)) { if (i - last < 5) continue; last = i; xs.push(d.t[i]); ys.push(g.tone === "bull" ? d.l[i] * 0.985 : d.h[i] * 1.015); tx.push(`${g.name}｜历史20日超额 ${P(g.edge20)}（${g.n}次）`); }
-      if (xs.length) T.push({ x: xs, y: ys, text: tx, type: "scatter", mode: "markers", name: g.name.replace(/（.*?）/g, ""), hovertemplate: "%{text}<extra></extra>", marker: { symbol: g.tone === "bull" ? "triangle-up" : "triangle-down", size: 10, color: g.tone === "bull" ? up : dn, line: { width: 1, color: "#fff" } } });
-    }
-    sigNote = good.length ? `三角形 = 在 ${esc(WB.t)} 上历史有效的信号（${good.map(g => esc(g.name.replace(/（.*?）/g, ""))).join("、")}），无效的不画，免得干扰。` : `${esc(WB.t)} 没有历史上稳定有效的单一信号，所以不画买卖点。`;
-  }
-  if (on("CHAN") && C.chan) {
-    const { bis, Z, S } = C.chan.C, inWin = i => i >= s;
-    const clipY = g => g.sIdx >= s ? g.start : g.start + (g.end - g.start) * (s - g.sIdx) / (g.eIdx - g.sIdx);
-    const bx = [], by = []; bis.filter(b => inWin(b.eIdx)).forEach((b, k) => { if (!k) { bx.push(d.t[Math.max(b.sIdx, s)]); by.push(clipY(b)); } bx.push(d.t[b.eIdx]); by.push(b.end); });
-    T.push({ x: bx, y: by, type: "scatter", mode: "lines+markers", name: "笔", line: { color: "#0f172a", width: 1.2 }, marker: { size: 4 }, connectgaps: true, hoverinfo: "skip" });
-    const sx = [], sy = []; S.filter(g => inWin(g.eIdx)).forEach((g, k) => { if (!k) { sx.push(d.t[Math.max(g.sIdx, s)]); sy.push(clipY(g)); } sx.push(d.t[g.eIdx]); sy.push(g.end); });
-    T.push({ x: sx, y: sy, type: "scatter", mode: "lines", name: "线段", line: { color: "#db2777", width: 2.6 }, connectgaps: true, hoverinfo: "skip" });
-    Z.filter(z => inWin(z.eIdx)).forEach(z => shapes.push({ type: "rect", xref: "x", yref: "y", x0: d.t[Math.max(z.sIdx, s)], x1: d.t[z.eIdx], y0: z.zd, y1: z.zg, fillcolor: "rgba(245,158,11,0.15)", line: { color: "#f59e0b", width: 1 } }));
-    const sg = (C.chanSig || []).filter(x => x.i >= s);
-    for (const buy of [true, false]) {
-      const g = sg.filter(x => x.buy === buy); if (!g.length) continue;
-      T.push({ x: g.map(x => d.t[x.i]), y: g.map(x => buy ? d.l[x.i] * 0.97 : d.h[x.i] * 1.03), text: g.map(x => ["", "一", "二", "三"][x.t] + (buy ? "买" : "卖")), customdata: g.map(x => x.why), type: "scatter", mode: "markers+text", textposition: buy ? "bottom center" : "top center", textfont: { size: 11, color: buy ? up : dn },
-        name: buy ? "缠论买点" : "缠论卖点", hovertemplate: "%{text}：%{customdata}<extra></extra>", marker: { symbol: buy ? "star-triangle-up" : "star-triangle-down", size: 11, color: buy ? up : dn } });
-    }
-  }
-  if (on("LV")) {
-    const L = levels(d, I);
-    L.sup.slice(0, 3).forEach(([nm, v]) => { hline("y", v, up, "dash"); ann.push({ xref: "paper", x: 0, xanchor: "left", yref: "y", y: v, yanchor: "top", text: `支撑 ${f2(v)} ${nm}`, showarrow: false, font: { size: 10, color: up }, bgcolor: "rgba(255,255,255,.7)" }); });
-    L.res.slice(0, 3).forEach(([nm, v]) => { hline("y", v, dn, "dash"); ann.push({ xref: "paper", x: 0, xanchor: "left", yref: "y", y: v, yanchor: "bottom", text: `阻力 ${f2(v)} ${nm}`, showarrow: false, font: { size: 10, color: dn }, bgcolor: "rgba(255,255,255,.7)" }); });
-  }
-  if (C.r && C.r.cost) { hline("y", C.r.cost, "#0891b2", "dash"); ann.push({ xref: "paper", x: 1, xanchor: "right", yref: "y", y: C.r.cost, yanchor: "bottom", text: `成本 ${num(C.r.cost)}`, showarrow: false, font: { size: 11, color: "#0891b2" } }); }
-  for (const [k] of subs) {
-    const ax = yname[k];
-    if (k === "VOL") { const cc = cut(d.c), oo = cut(d.o); T.push({ x, y: cut(d.v), type: "bar", name: "成交量", marker: { color: cc.map((v, i) => v >= oo[i] ? up : dn) }, opacity: 0.55, yaxis: ax }); if (I) T.push(line(I.volma, "均量20", "#374151", ax, { line: { width: 1 } })); }
-    if (k === "MACD") { const h = cut(I.hist); T.push({ x, y: h, type: "bar", name: "MACD柱", marker: { color: h.map(v => v >= 0 ? up : dn) }, yaxis: ax }); T.push(line(I.macd, "MACD", "#2563eb", ax)); T.push(line(I.sig, "Signal", "#f59e0b", ax)); }
-    if (k === "RSI") { T.push(line(I.rsi, "RSI14", "#7c3aed", ax)); T.push(line(I.mfi, "MFI", "#0891b2", ax, { line: { width: 1 } })); hline(ax, 30, "#9ca3af"); hline(ax, 70, "#9ca3af"); }
-    if (k === "KDJ") { T.push(line(I.K, "K", "#2563eb", ax)); T.push(line(I.D, "D", "#f59e0b", ax)); T.push(line(I.J, "J", "#7c3aed", ax, { line: { width: 1 } })); hline(ax, 20, "#9ca3af"); hline(ax, 80, "#9ca3af"); }
-    if (k === "ADX") { T.push(line(I.adx, "ADX", "#111827", ax)); T.push(line(I.pdi, "+DI", up, ax, { line: { width: 1 } })); T.push(line(I.mdi, "-DI", dn, ax, { line: { width: 1 } })); hline(ax, 25, "#9ca3af"); }
-  }
-  const ax = (domain, title, extra = {}) => ({ domain, title: { text: title, font: { size: 11 } }, gridcolor: "#eef2f7", zeroline: false, fixedrange: !isWide(), ...extra });
-  const lay = {
-    height: wbHeight(subs.length), margin: { l: 55, r: 15, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", hovermode: "x unified", dragmode: isWide() ? "zoom" : "pan",
-    showlegend: isWide(), legend: { orientation: "h", y: 1.0, yanchor: "bottom", x: 0, font: { size: 11 } }, shapes, annotations: ann,
-    xaxis: { type: "date", rangebreaks: RB, rangeslider: { visible: false }, anchor: subs.length ? yname[subs[subs.length - 1][0]] : "y", showgrid: false, showspikes: true, spikemode: "across", spikethickness: 1, spikecolor: "#94a3b8" },
-    yaxis: ax(dom.y, "价格", { side: "left" }),
-  };
-  for (const [k, t] of subs) lay["yaxis" + yname[k].slice(1)] = ax(dom[k], t, ["RSI", "KDJ"].includes(k) ? { range: k === "RSI" ? [0, 100] : undefined } : {});
-  Plotly.react(el, T, lay, { displaylogo: false, responsive: true, scrollZoom: isWide(), modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"] });
-  // 缩放时价格轴自动适配可见区间
-  el.on("plotly_relayout", ev => {
-    const a = ev["xaxis.range[0]"] ?? (ev["xaxis.range"] || [])[0], b = ev["xaxis.range[1]"] ?? (ev["xaxis.range"] || [])[1];
-    if (a == null || b == null) return;
-    const A0 = String(a).slice(0, 10), B0 = String(b).slice(0, 10); let lo = Infinity, hi = -Infinity;
-    for (let i = s; i < n; i++) if (d.t[i] >= A0 && d.t[i] <= B0) { lo = Math.min(lo, d.l[i]); hi = Math.max(hi, d.h[i]); }
-    if (isFinite(lo)) { const pad = (hi - lo) * 0.06; Plotly.relayout(el, { "yaxis.range": [lo - pad, hi + pad] }); }
-  });
-  const chanNote = on("CHAN") && C.chan ? "缠论：黑细线是笔，粉粗线是线段，橙色方框是中枢，带字的星形是当时就能确认的买卖点（标在确认那天）。" : "";
-  const shortNote = C.short ? `${esc(WB.t)} 上市时间短，只显示 K 线和成交量。` : "";
-  document.getElementById("wbnote").innerHTML = [shortNote, chanNote, sigNote, isWide() ? "提示：框选放大后价格轴会自动适配；双击图表恢复。点图例可以隐藏某条线。" : "提示：手机上单指拖动平移，电脑上打开功能更全。"].filter(Boolean).join(" ");
-}
-
-function wbCompare(el) {
+function wbCompare(el, note) {
   const keys = [...WB.cmpSet].filter(k => CTX[k]);
-  if (!keys.length) { el.innerHTML = '<p class="muted">勾选至少一只股票。</p>'; document.getElementById("wbnote").innerHTML = ""; return; }
+  if (!keys.length) { el.innerHTML = '<p class="muted">勾选至少一只股票。</p>'; return; }
+  if (!lwReady(el)) return;
   // 以数据最长的那只为时间基准
   const ref = keys.map(k => CTX[k].d).sort((a, b) => b.t.length - a.t.length)[0];
-  const start = ref.t[Math.max(0, ref.t.length - wbBars())];
+  const start = ref.t[Math.max(0, ref.t.length - LW_TF.find(x => x[0] === WB.tf)[1])];
   const pal = ["#2563eb", "#dc2626", "#16a34a", "#f59e0b", "#7c3aed", "#0891b2", "#db2777", "#111827"];
-  const T = [], rows = [];
+  el.innerHTML = '<div class="lwleg"></div><div class="lwmain"></div>';
+  const pc = v => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+  const ch = lwChart(el.querySelector(".lwmain"), el.clientWidth || window.innerWidth - 40, isMobile() ? 360 : 520, { fmt: pc });
+  const L = [], rows = [];
   keys.forEach((k, j) => {
-    const d = CTX[k].d; let s = d.t.findIndex(t => t >= start); if (s < 0) return;
-    const c0 = d.c[s], x = d.t.slice(s), y = d.c.slice(s).map(v => (v / c0 - 1) * 100);
-    T.push({ x, y, name: k, type: "scatter", mode: "lines", line: { width: CTX[k].mkt ? 1.2 : 2, color: pal[j % pal.length], dash: CTX[k].mkt ? "dot" : "solid" }, hovertemplate: `${k} %{y:+.1f}%<extra></extra>` });
-    const cs = d.c.slice(s); let pk = cs[0], mdd = 0; for (const v of cs) { pk = Math.max(pk, v); mdd = Math.min(mdd, v / pk - 1); }
+    const d = CTX[k].d, s = d.t.findIndex(t => t >= start); if (s < 0) return;
+    const cs = d.c.slice(s), color = pal[j % pal.length], data = cs.map((v, i) => ({ time: d.t[s + i], value: (v / cs[0] - 1) * 100 }));
+    const S = ch.addLineSeries({ color, lineWidth: CTX[k].mkt ? 1 : 2, lineStyle: CTX[k].mkt ? 2 : 0, priceLineVisible: false, title: isMobile() ? "" : k }); S.setData(data);
+    if (!L.length) lwHline(S, 0);
+    L.push({ k, color, S, last: data[data.length - 1].value });
+    let pk = cs[0], mdd = 0; for (const v of cs) { pk = Math.max(pk, v); mdd = Math.min(mdd, v / pk - 1); }
     const rets = cs.slice(1).map((v, i) => v / cs[i] - 1), m = rets.reduce((a, b) => a + b, 0) / (rets.length || 1);
     const vol = Math.sqrt(rets.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, rets.length - 1)) * Math.sqrt(252);
     rows.push({ k, tot: cs[cs.length - 1] / cs[0] - 1, mdd, vol, from: d.t[s], late: d.t[s] > start, A: CTX[k].A });
   });
-  Plotly.react(el, T, {
-    height: isWide() ? Math.min(720, Math.max(480, window.innerHeight * 0.7)) : 420, margin: { l: 50, r: 15, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
-    hovermode: "x unified", dragmode: isWide() ? "zoom" : "pan", legend: { orientation: "h", y: 1, yanchor: "bottom", x: 0 },
-    xaxis: { type: "date", rangebreaks: RB, showgrid: false }, yaxis: { ticksuffix: "%", gridcolor: "#eef2f7", zerolinecolor: "#94a3b8", fixedrange: !isWide() },
-  }, { displaylogo: false, responsive: true, scrollZoom: isWide(), modeBarButtonsToRemove: ["select2d", "lasso2d"] });
+  const leg = el.querySelector(".lwleg"), show = p => { const at = p && p.time != null; leg.innerHTML = `<b>${at ? lwDay(p.time) : "最新"}</b> ` + L.map(x => { const v = at ? p.seriesData.get(x.S) : { value: x.last }; return `<span style="color:${x.color}">${esc(x.k)} ${v ? pc(v.value) : "-"}</span>`; }).join(" "); };
+  ch.subscribeCrosshairMove(show); show(); ch.timeScale().fitContent(); lwFit(el, [ch]);
   rows.sort((a, b) => b.tot - a.tot);
-  document.getElementById("wbnote").innerHTML = `<div class="scroll"><table class="small"><tr><th class="l">股票</th><th>区间涨跌</th><th>区间最大回撤</th><th>年化波动</th><th>收益/回撤</th><th class="l">当前判断</th></tr>${rows.map(r =>
+  note.innerHTML = `<div class="scroll"><table class="small"><tr><th class="l">股票</th><th>区间涨跌</th><th>区间最大回撤</th><th>年化波动</th><th>收益/回撤</th><th class="l">当前判断</th></tr>${rows.map(r =>
     `<tr><td>${esc(r.k)}${r.late ? ` <span class="muted">（${r.from} 起）</span>` : ""}</td><td class="${cls(r.tot)}">${P(r.tot)}</td><td class="down">${P(r.mdd)}</td><td>${(r.vol * 100).toFixed(0)}%</td><td>${r.mdd < 0 ? f2(r.tot / -r.mdd) : "-"}</td><td class="l">${r.A ? esc(r.A.label) : "-"}</td></tr>`).join("")}</table></div>
     各线都以区间第一天为 0% 起点。收益/回撤 越高，说明这段时间涨得越"稳"。虚线是大盘参照。`;
 }
@@ -2123,10 +2048,14 @@ function socialHtml(S, R) {
 }
 
 function socialChart(el, S) {
-  if (!el || !window.Plotly) return;
-  Plotly.newPlot(el, [{ x: S.hist.map(h => h.d), y: S.hist.map(h => Math.round(h.pct * 100)), type: "scatter", mode: "lines+markers", name: "看多占比", line: { color: "#4f46e5", width: 2 } }],
-    { height: 200, margin: { l: 40, r: 10, t: 10, b: 30 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff", yaxis: { range: [0, 100], ticksuffix: "%", gridcolor: "#eef2f7", fixedrange: true }, xaxis: { type: "date", showgrid: false, fixedrange: true },
-      shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: S.base * 100, y1: S.base * 100, line: { color: "#9ca3af", dash: "dot", width: 1 } }], showlegend: false }, { displaylogo: false, responsive: true, staticPlot: isMobile() });
+  if (!el || !lwReady(el)) return; lwClean(el);
+  el.innerHTML = '<div class="lwleg"></div><div class="lwmain"></div>';
+  const T = S.hist.map(h => h.d), v = S.hist.map(h => Math.round(h.pct * 100));
+  const ch = lwChart(el.querySelector(".lwmain"), el.clientWidth || 400, 180, { still: true, fmt: x => x.toFixed(0) + "%" });
+  const s = ch.addLineSeries({ ...LW_QUIET, color: "#4f46e5", lineWidth: 2, pointMarkersVisible: true, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+  s.setData(lwSer(T, v)); lwHline(s, S.base * 100, "#94a3b8", "平时");
+  lwLink([[ch, s, i => v[i]]], T, i => { el.querySelector(".lwleg").innerHTML = `<b>${T[i]}</b> <span style="color:#4f46e5">看多占比 ${v[i]}%</span>`; });
+  ch.timeScale().fitContent(); lwFit(el, [ch]);
 }
 
 function addSocial(card, r, newsSc, d) {
@@ -2135,7 +2064,7 @@ function addSocial(card, r, newsSc, d) {
   if (!S) return null;
   const side = card.querySelector(".side") || card.querySelector(".chart");
   side.insertAdjacentHTML(side.classList.contains("side") ? "beforeend" : "beforebegin", `<div class="panel soft">${socialHtml(S, R)}</div>`);
-  try { socialChart(card.querySelector(".socchart"), S); } catch (e) { console.error(e); }
+  const sel = card.querySelector(".socchart"); lwLazy(sel, () => socialChart(sel, S));
   return { S, R };
 }
 
@@ -2150,7 +2079,7 @@ function overviewTable() {
     const cs = (C.chanSig || []).slice(-1)[0];
     const ch = cs ? `<span class="pill ${cs.buy ? "bull" : "bear"}">${["", "一", "二", "三"][cs.t]}${cs.buy ? "买" : "卖"}</span><div class="muted" style="font-size:12px">${n - 1 - cs.i === 0 ? "今天" : (n - 1 - cs.i) + " 天前"}</div>` : '<span class="muted">-</span>';
     const pos = Math.max(0, Math.min(100, (A.score + 100) / 2));
-    const X = turnFor(C), tw = X && X.read ? `<span class="pill ${X.read.tone}">${esc(X.read.short)}</span><div class="muted" style="font-size:12px">纠缠度 ${X.R.tight[X.R.L].toFixed(0)}</div>` : '<span class="muted">-</span>';
+    const X = turnFor(C), tw = X && X.read ? `<span class="pill ${X.read.tone}">${esc(X.read.short)}</span><div class="muted" style="font-size:12px">纠缠度 ${X.R.tight[X.R.L].toFixed(0)}${X.read.place ? ` · ${X.read.place.name}箱体` : ""}</div>` : '<span class="muted">-</span>';
     return `<tr onclick="location.hash='#st/${esc(k)}'"><td class="l tkc"><b>${esc(k)}</b><span>${esc(k === "GC=F" ? "国际金价（COMEX 黄金期货）" : C.r.name || "")}</span></td>
       <td><b>${num(p)}</b><div class="${chg >= 0 ? "up" : "down"}" style="font-size:12px">${pct(chg)}</div></td>
       <td class="l vc"><span class="badge ${toneOf(A.dir)}">${esc(A.label)}</span> <span class="conf"><span class="dots">${dots(A.conf)}</span></span><div class="one">${esc(A.one)}</div></td>
@@ -2191,7 +2120,6 @@ function showTab() {
   }
   if (CURTAB !== tab || tab === "st") window.scrollTo(0, 0);
   CURTAB = tab;
-  requestAnimationFrame(() => document.querySelectorAll(`section[data-sec="${tab}"] .js-plotly-plot`).forEach(p => { if (p.offsetParent) try { Plotly.Plots.resize(p); } catch (e) { } }));
 }
 window.addEventListener("hashchange", showTab);
 
@@ -2219,7 +2147,6 @@ function doRefresh() {
 
 function render() {
   if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
-  const days = REPORT.days || 180;
   document.getElementById("meta").textContent = `更新于 ${REPORT.generated} · 仅供学习参考，不构成投资建议`;
   if (REPORT.demo) document.getElementById("demo").innerHTML = '<p class="down"><b>示例模式：以下为随机模拟数据，不是真实行情。</b></p>';
   document.getElementById("framework").innerHTML = frameworkHtml();
@@ -2281,7 +2208,7 @@ function render() {
       CTX[r.ticker].soc = addSocial(stocks.lastElementChild, r, CTX[r.ticker].sent ? CTX[r.ticker].sent.SR.sc : null, d);
       addTurn(stocks.lastElementChild, CTX[r.ticker]);
       const el = stocks.lastElementChild.querySelector(".chart");
-      if (isMobile()) lwMount(el, CTX[r.ticker]); else if (window.Plotly) chart(el, d, I, r.cost, days); else el.innerHTML = '<p class="down">图表库加载失败（需要联网访问 cdn.plot.ly）。</p>';
+      lwLazy(el, () => lwMount(el, CTX[r.ticker]));
     } catch (e) {
       console.error(e);
       tiles.insertAdjacentHTML("beforeend", `<div class="tile"><span class="tk">${T}</span> <span class="down">分析出错：${esc(e.message)}</span></div>`);
