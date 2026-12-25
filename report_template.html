@@ -124,6 +124,12 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC"
 .lwleg span,.lwleg2 span{margin-right:8px;white-space:nowrap}
 .lwmain,.lwsub{width:100%;touch-action:pan-y}
 .lwhint{font-size:11px;margin-top:4px}
+.panel.turn{margin:14px 0}
+.twlab{font-size:18px;font-weight:800;margin:2px 0 4px}.twlab.bull{color:var(--up)}.twlab.bear{color:var(--dn)}
+.twck{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:8px 0}
+.twck div{border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff;font-size:12.5px;line-height:1.4}.twck b{display:block;font-size:13px}.twck span{color:var(--mut)}
+.twck .y b{color:var(--up)}.twck .x b{color:var(--dn)}.twck .o b{color:var(--mut)}
+.twsep{width:10px}.twev td:first-child{white-space:nowrap}.twev td:last-child{min-width:220px}
 section[hidden]{display:none!important}
 .rfb{font:inherit;font-size:13px;font-weight:700;padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;cursor:pointer}
 .rfb:hover{background:rgba(255,255,255,.1)}
@@ -695,6 +701,7 @@ function frameworkHtml() {
   <li><b>先认清股性，再用信号。</b>用该股自己 10 年的历史检验：超卖买入有没有超额收益、突破追涨有没有超额收益，判断它是均值回归型还是趋势动量型。同一个“RSI 超卖”，对均值回归型是机会，对趋势型可能是下跌中继。</li>
   <li><b>动量、资金、相对强弱做确认。</b>MACD/RSI/背离看动能，OBV/MFI/量比看资金，相对 QQQ 的强弱看资金是不是偏爱它。跑输大盘的股票，反弹往往也弱。</li>
   <li><b>加权打分 + 把握度。</b>各项按权重加总得到 -100 到 +100 的分数。证据越一致、分数越极端，把握越高；震荡市、对技术面不敏感的股票，把握度自动下调。</li>
+  <li><b>用周线等变盘。</b>MA5/10/20/30 周线纠缠只说明波动可能放大，不预示方向。等周收盘走出箱体，再看成交量、短期均线、长期方向、大盘和新闻催化是否配合；收回箱体就当假突破。这一项单独显示，不计入综合评分。</li>
   <li><b>永远写出“什么情况下我错了”。</b>每个判断都附带翻多和翻空的价格条件。到了就承认判断失效，而不是找理由坚持。</li></ol>`;
 }
 // ================= 渲染 =================
@@ -1252,9 +1259,330 @@ function lwDraw(el, C, st) {
   st.cleanup = () => { ro.disconnect(); try { main.remove(); sub.remove(); } catch (e) { } };
 }
 
+// ================= 周线变盘 + 新闻催化 =================
+// 思路：周线 MA5/10/20/30 挤在一起 = 各周期持仓成本接近、波动收窄，之后波动容易放大，但方向未知。
+// 所以分三步：① 找均线密集区，画出箱体；② 等周收盘走出箱体才算变盘；③ 用成交量、均线、长期方向、大盘、新闻做确认，之后看回踩和假突破。
+// 每一周只用当周收盘前能看到的数据判断，不偷看后面的走势。
+const TW = { MAS: [5, 10, 20, 30], BG: 60, TH: 1, RUN: 4, BOX: 8, BOXMAX: 26, WAIT: 8, TRACK: 8, VOL: 1.3 };
+// TH=1：真实历史（GOOG 2004-2013、标普、纳指 1999-2018）里大约四分之一到三分之一的周算密集。按出现频率定的，不是挑胜率最高的
+const DAYMS = 864e5;
+const dayMs = s => new Date(s + "T00:00:00Z").getTime();
+const mondayOf = ms => { const x = new Date(ms), k = (x.getUTCDay() + 6) % 7; return new Date(ms - k * DAYMS).toISOString().slice(0, 10); };
+
+// 日线合成周线。asOf 是报告生成时间（北京时间）：周六早上 6 点以后，这一周才算收盘，没收盘的周不参与判断
+function weekly(d, asOf) {
+  const w = { t: [], mon: [], o: [], h: [], l: [], c: [], v: [], done: [] };
+  d.t.forEach((t, i) => {
+    const m = mondayOf(dayMs(t)), k = w.mon.length - 1;
+    if (w.mon[k] !== m) { w.mon.push(m); w.t.push(t); w.o.push(d.o[i]); w.h.push(d.h[i]); w.l.push(d.l[i]); w.c.push(d.c[i]); w.v.push(d.v[i]); }
+    else { w.t[k] = t; w.h[k] = Math.max(w.h[k], d.h[i]); w.l[k] = Math.min(w.l[k], d.l[i]); w.c[k] = d.c[i]; w.v[k] += d.v[i]; }
+  });
+  const now = asOf ? new Date(String(asOf).replace(" ", "T") + ":00Z").getTime() : Infinity;
+  w.done = w.mon.map((m, k) => k < w.mon.length - 1 || now >= dayMs(m) + 5 * DAYMS + 6 * 36e5);
+  return w;
+}
+
+const EV_TYPES = [
+  { k: "监管诉讼", ch: "监", re: /investigat|probe|subpoena|antitrust|lawsuit|sued|sues|class action|doj\b|ftc\b|\bban(s|ned)?\b|export (curb|restriction|control)|sanction|regulator|recall|material weakness|restat/i, neg: true },
+  { k: "管理层", ch: "管", re: /\b(ceo|cfo|chief executive|chairman)\b.*(resign|depart|step(s|ping)? down|oust|fired|replace|named|appoint)|(resign|depart|step(s|ping)? down|oust|named|appoint).*\b(ceo|cfo|chief executive)\b/i },
+  { k: "财报", ch: "财", re: /\bearnings\b|quarterly (results|report|revenue|profit)|\bq[1-4]\b.*(results|revenue|profit|sales)|\beps\b|10-q|10-k/i },
+  { k: "业绩指引", ch: "引", re: /guidance|profit warning|(raises?|cuts?|lowers?|lifts?|boosts?) (its )?(outlook|forecast)/i },
+  { k: "评级", ch: "评", re: /(rating|stock|shares|analysts?|\bbuy\b|\bsell\b|\bhold\b|outperform|overweight|underweight|neutral).*(up|down)grad|(up|down)grad.*(rating|stock|shares|analysts?|\bbuy\b|\bsell\b|\bhold\b|outperform|overweight|underweight|neutral)|price target|\b(buy|sell|hold|neutral|overweight|underweight|outperform|underperform) rating|initiates? coverage/i },
+  { k: "并购合作", ch: "购", re: /acquisition|\bacquires?\b|to acquire|merger|takeover|partnership|partners with|(signs?|strikes?|inks?|reach(es)?) .*\bdeal\b|joint venture/i },
+  { k: "回购分红", ch: "回", re: /buyback|repurchase|dividend|stock split/i },
+  { k: "宏观政策", ch: "宏", re: /\bfed\b|federal reserve|rate (cut|hike)|interest rates?|inflation|\bcpi\b|jobs report|payrolls?|tariffs?|treasury yields?|geopolitic/i },
+  { k: "新产品", ch: "新", re: /launch|unveil|introduces?|new (chip|model|product|device)|rolls? out/i, mute: true },
+];
+// 13F 持仓变动、"该不该买"之类的稿子天天都有，不算事件
+const EV_SKIP = /\?\s*(-[^-]*)?$|shares? (of|in|sold|bought|acquired)|(position|stake|holdings?) in|stocks? to (buy|watch)|here'?s (why|what)|should you/i;
+
+// 把新闻标题归成事件：同一周、同一类型至少 3 条标题、来自至少 2 家媒体，并且占比明显高于其他周，才算"催化"
+function catalysts(items) {
+  if (!items || !items.length) return null;
+  const by = {};
+  for (const x of items) {
+    // 周五美股收盘（约 21:00 UTC）以后和周末的新闻，影响的是下一周
+    const ms = Date.parse(x.date); if (isNaN(ms)) continue;
+    const s = ms + 3 * 36e5, k = new Date(s).getUTCDay();
+    const m = mondayOf(k === 6 ? s + 2 * DAYMS : k === 0 ? s + DAYMS : s);
+    const W = by[m] || (by[m] = { n: 0, ev: {} }); W.n++;
+    if (EV_SKIP.test(x.title)) continue;
+    const E = EV_TYPES.find(e => e.re.test(x.title)); if (!E) continue;
+    (W.ev[E.k] || (W.ev[E.k] = [])).push(x);
+  }
+  const mons = Object.keys(by).sort(), out = {};
+  const med = a => { const b = [...a].sort((x, y) => x - y), h = b.length >> 1; return !b.length ? 0 : b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
+  for (const m of mons) {
+    const W = by[m], ev = [];
+    for (const E of EV_TYPES) {
+      const xs = W.ev[E.k]; if (!xs || xs.length < 3 || new Set(xs.map(x => x.source)).size < 2) continue;
+      const share = xs.length / W.n, usual = med(mons.filter(k => k !== m && by[k].n >= 5).map(k => (by[k].ev[E.k] || []).length / by[k].n));
+      if (share < 1.5 * usual) continue;
+      // "launch" 在情绪词典里算正面，但发新品本身不等于利好，要有别的正负面词才定方向
+      const dir = x => E.mute && !(x.hits || []).some(h => !/launch/.test(h)) ? 0 : x.s > 0.2 ? 1 : x.s < -0.2 ? -1 : E.neg ? -1 : 0;
+      const net = xs.reduce((a, x) => a + dir(x), 0) / xs.length, tone = net >= 0.25 ? 1 : net <= -0.25 ? -1 : 0;
+      const ex = xs.filter(x => dir(x) === tone).sort((a, b) => Math.abs(b.s) - Math.abs(a.s))[0] || xs[0];
+      ev.push({ k: E.k, ch: E.ch, n: xs.length, net, tone, ex });
+    }
+    ev.sort((a, b) => b.n - a.n);
+    const N = ev.reduce((a, e) => a + e.n, 0), net = N ? ev.reduce((a, e) => a + e.n * e.net, 0) / N : 0;
+    out[m] = { n: W.n, ev, net, tone: net >= 0.2 ? 1 : net <= -0.2 ? -1 : 0 };
+  }
+  return { by: out, from: mons[0], to: mons[mons.length - 1] };
+}
+
+function turnCalc(d, opt = {}) {
+  const w = weekly(d, opt.asOf), n = w.c.length;
+  const M = TW.MAS.map(k => sma(w.c, k)), bg = sma(w.c, TW.BG);
+  const tr = w.c.map((x, i) => i ? Math.max(w.h[i] - w.l[i], Math.abs(w.h[i] - w.c[i - 1]), Math.abs(w.l[i] - w.c[i - 1])) : w.h[0] - w.l[0]);
+  const atr = wilder(tr, 14);
+  // 离散度 = 四条均线最高和最低的差 ÷ 平均周波幅。用波幅做单位，不同股性的股票才能用同一个标准
+  const sp = w.c.map((_, i) => M[3][i] == null || !atr[i] ? null : (Math.max(...M.map(a => a[i])) - Math.min(...M.map(a => a[i]))) / atr[i]);
+  const tight = sp.map(x => x == null ? null : Math.max(0, Math.min(100, 100 - 50 * x / TW.TH))); // 纠缠度：50 分为界，越高越密集
+  const CA = opt.cat || null;
+  const mk = opt.mkt ? (() => { const m = weekly(opt.mkt, opt.asOf), a = sma(m.c, 30), o = {}; m.mon.forEach((x, i) => { if (a[i] != null) o[x] = m.c[i] > a[i] ? 1 : -1; }); return o; })() : null;
+  const newsAt = i => { // 最近两周的催化方向；没有新闻数据的年份返回 null
+    if (!CA || w.mon[i] < CA.from) return null;
+    const ws = [i - 1, i].filter(k => k >= 0).map(k => CA.by[w.mon[k]]).filter(x => x && x.ev.length);
+    return { tone: Math.sign(ws.reduce((a, x) => a + x.tone, 0)), ev: ws.flatMap(x => x.ev) };
+  };
+  const checks = (i, up) => {
+    const s = up ? 1 : -1, L = [];
+    const va = i >= 10 ? w.v.slice(i - 10, i).reduce((a, b) => a + b, 0) / 10 : 0, vr = va ? w.v[i] / va : null;
+    if (vr != null && !opt.noVol) {
+      const ok = vr >= TW.VOL, low = up && vr < 1;
+      L.push({ k: "成交量", ok: ok ? 1 : low ? -1 : 0, tx: `是前 10 周均量的 ${vr.toFixed(2)} 倍${ok ? "，放量" : low ? "，缩量，向上突破要打折" : up ? "，没有明显放量" : "，下跌不一定需要放量"}` });
+    }
+    if (i && M[1][i - 1] != null) { const a = Math.sign(M[0][i] - M[0][i - 1]) === s, b = Math.sign(M[0][i] - M[1][i]) === s; L.push({ k: "短期均线", ok: a && b ? 1 : a || b ? 0 : -1, tx: a && b ? `MA5 已拐头并${up ? "站上" : "跌破"} MA10` : a ? "MA5 刚拐头，还没越过 MA10" : "MA5 还没拐头" }); }
+    if (i >= 4 && bg[i - 4] != null) { const a = Math.sign(bg[i] - bg[i - 4]) === s; L.push({ k: "长期方向", ok: a ? 1 : -1, tx: `MA60 ${bg[i] > bg[i - 4] ? "向上" : "向下"}，${a ? "顺势" : "逆势，持续性通常较差"}` }); }
+    if (mk && mk[w.mon[i]]) { const a = mk[w.mon[i]] === s; L.push({ k: "大盘", ok: a ? 1 : -1, tx: `标普500 在 30 周均线${mk[w.mon[i]] > 0 ? "上方" : "下方"}` }); }
+    const nw = newsAt(i);
+    if (nw) { const nm = [...new Set(nw.ev.map(e => e.k))].join("、"); L.push({ k: "新闻催化", ok: !nw.ev.length || !nw.tone ? 0 : nw.tone === s ? 1 : -1, tx: !nw.ev.length ? "当时没有明显催化" : `${nm}，${nw.tone > 0 ? "偏多" : nw.tone < 0 ? "偏空" : "多空不明"}` }); }
+    return L;
+  };
+  const zones = [], ev = [];
+  let z = null, run = 0, pos = null;
+  const box = () => { const e = z.last, s = Math.max(0, Math.min(z.s, e - TW.BOX + 1), e - TW.BOXMAX + 1); z.from = s; z.hi = Math.max(...w.h.slice(s, e + 1)); z.lo = Math.min(...w.l.slice(s, e + 1)); };
+  for (let i = 0; i < n; i++) {
+    if (!w.done[i] || sp[i] == null) continue;
+    // 1) 跟踪已经发生的突破
+    if (pos) {
+      const k = i - pos.i, edge = pos.up ? pos.z.hi : pos.z.lo, back = pos.up ? w.c[i] < edge : w.c[i] > edge;
+      if (back) {
+        ev.push({ i, type: "fail", up: pos.up, ref: pos }); pos.fail = i;
+        // 假突破：回到箱体里，用扩大后的箱体继续等（图上从突破那周开始画新的一段）
+        z = { s: pos.z.s, last: i, draw: pos.i, fake: pos }; box(); z.hi = Math.max(z.hi, pos.z.hi); z.lo = Math.min(z.lo, pos.z.lo); zones.push(z); pos = null;
+      } else {
+        if (k >= 2 && !pos.retest && (pos.up ? w.l[i] <= edge + 0.25 * atr[i] : w.h[i] >= edge - 0.25 * atr[i])) { pos.retest = i; ev.push({ i, type: "retest", up: pos.up, ref: pos }); }
+        if (k >= TW.TRACK) { pos.end = i; pos = null; }
+      }
+    // 2) 密集区里等突破（箱体只用上一周为止的数据）
+    } else if (z) {
+      const up = w.c[i] > z.hi, dn = w.c[i] < z.lo;
+      if (up || dn) { pos = { i, type: "break", up, z, checks: checks(i, up) }; ev.push(pos); z = null; run = 0; }
+      else if (sp[i] <= TW.TH) { z.last = i; box(); }
+      else if (i - z.last > TW.WAIT) { z.expired = i; z = null; }
+    }
+    // 3) 新的密集区
+    run = sp[i] <= TW.TH ? run + 1 : 0;
+    if (!z && !pos && run >= TW.RUN) { z = { s: i - run + 1, last: i }; box(); zones.push(z); }
+  }
+  let L = n - 1; while (L > 0 && !w.done[L]) L--;
+  return { w, n, L, M, bg, atr, sp, tight, zones, ev, z, pos, CA, checks, newsAt };
+}
+
+// 历史检验：只看这只股票自己的突破，和任意一周买入比
+function turnStats(R, H = 8) {
+  const c = R.w.c, L = R.L, f = i => i + H <= L ? c[i + H] / c[i] - 1 : null;
+  const base = []; for (let i = TW.BG; i <= L; i++) { const x = f(i); if (x != null) base.push(x); }
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const side = up => {
+    const e = R.ev.filter(x => x.type === "break" && x.up === up), r = e.map(x => f(x.i)).filter(x => x != null);
+    return { n: e.length, m: r.length, fail: e.filter(x => x.fail != null).length, avg: avg(r), win: r.length ? r.filter(x => up ? x > 0 : x < 0).length / r.length : null };
+  };
+  return { H, base: avg(base), baseUp: base.length ? base.filter(x => x > 0).length / base.length : null, up: side(true), dn: side(false), years: (L - 30) / 52 };
+}
+
+// ---- 解读 ----
+function turnRead(R, T) {
+  const { w, L, n, sp, tight, z, pos, M } = R, p = w.c[n - 1], live = L < n - 1, out = [];
+  const px = x => num(x), wk = i => w.t[i].slice(5), nw = R.newsAt(n - 1);
+  let label, short, tone = "neutral", checks = null;
+  if (pos) {
+    const edge = pos.up ? pos.z.hi : pos.z.lo, k = L - pos.i;
+    checks = pos.checks; const yes = checks.filter(c => c.ok > 0).length, bad = checks.filter(c => c.ok < 0).length;
+    const lv = yes >= 3 && bad <= 1 ? "确认较充分" : yes > bad ? "确认一般" : "确认偏弱";
+    tone = yes <= bad ? "neutral" : pos.up ? "bull" : "bear";
+    short = `${pos.up ? "向上突破" : "向下跌破"} ${yes}/${checks.length}`;
+    label = `${pos.up ? "向上突破" : "向下跌破"}，${lv}（${yes}/${checks.length} 项支持）`;
+    out.push(`<b>${w.t[pos.i]} 那周</b>收盘 ${px(w.c[pos.i])}，${pos.up ? "站上" : "跌破"}了均线密集区的箱体（${px(pos.z.lo)}–${px(pos.z.hi)}），${k ? `到现在 ${k} 周` : "就是最近收盘的这一周"}，现价 ${px(p)}。`);
+    out.push(pos.retest ? `${wk(pos.retest)} 那周${pos.up ? "回踩箱顶并守住" : "反抽箱底没能站回去"}，假突破的概率降低。` : `还没有出现${pos.up ? "回踩" : "反抽"}，${pos.up ? "回踩箱顶不破" : "反抽箱底不过"}会更可靠。`);
+    out.push(`<b>什么情况算错：</b>周收盘${pos.up ? "跌回" : "站回"} ${px(edge)} ${pos.up ? "下方" : "上方"}，就按假突破处理。`);
+    if (live && (pos.up ? p < edge : p > edge)) out.push(`<b class="warn">注意：本周还没收盘，现价暂时回到了箱体里。</b>`);
+  } else if (z) {
+    const on = sp[L] <= TW.TH; short = z.fake ? "假突破，回箱体" : on ? "纠缠中" : "散开未突破";
+    label = z.fake ? `${z.fake.up ? "向上" : "向下"}假突破后回到箱体，继续等方向` : on ? "周线均线纠缠中，方向未定" : "均线开始散开，但价格还没走出箱体";
+    out.push(`MA5/10/20/30 周线${on ? "挤在一起" : "已经散开"}，纠缠度 <b>${tight[L].toFixed(0)}</b>（满分 100，50 以上算密集）。${on ? "这说明波动可能要放大，但不预示方向。" : `散开后 ${TW.WAIT} 周内还没走出箱体，这次纠缠就作废。`}`);
+    out.push(`<b>等什么：</b>周收盘站上 <b class="up">${px(z.hi)}</b>（距现价 ${P(z.hi / p - 1)}）算向上突破，跌破 <b class="down">${px(z.lo)}</b>（${P(z.lo / p - 1)}）算向下跌破。在这之前，箱体里的金叉死叉不用当真。`);
+    if (live && (p > z.hi || p < z.lo)) out.push(`<b class="warn">本周还没收盘，现价暂时${p > z.hi ? "站上箱顶" : "跌破箱底"}，要等周收盘才算数。</b>`);
+  } else {
+    const m = M.map(a => a[L]), bull = m.every((x, i) => !i || m[i - 1] > x), bear = m.every((x, i) => !i || m[i - 1] < x), last = R.ev.filter(e => e.type === "break").slice(-1)[0];
+    short = "无纠缠"; label = `周线没有纠缠，${bull ? "均线多头排列" : bear ? "均线空头排列" : "均线排列混乱"}`;
+    out.push(`纠缠度 ${tight[L].toFixed(0)}（50 以上才算密集），目前没有等待变盘的箱体。${bull ? "四条周线短的在上、长的在下，处在上升趋势里。" : bear ? "四条周线短的在下、长的在上，处在下降趋势里。" : ""}`);
+    if (last) out.push(`上一次变盘是 ${w.t[last.i]} 那周的${last.up ? "向上突破" : "向下跌破"}，当时收盘 ${px(w.c[last.i])}，${last.fail != null ? "后来是假突破" : `现在 ${P(p / w.c[last.i] - 1)}`}。`);
+  }
+  if (!nw) out.push("新闻催化：没有取到足够的新闻。");
+  else if (!nw.ev.length) out.push("<b>新闻催化：</b>近两周没有比平时更集中的事件，暂时缺少推动变盘的消息。");
+  else {
+    const nm = [...new Set(nw.ev.map(e => e.k))].join("、"), dir = nw.tone > 0 ? "偏多" : nw.tone < 0 ? "偏空" : "多空不明";
+    out.push(`<b>新闻催化：</b>近两周集中在${esc(nm)}，消息面${dir}。${pos ? (nw.tone === 0 ? "" : (nw.tone > 0) === pos.up ? "和突破方向一致。" : "和突破方向相反，要多留意假突破。") : z ? "有催化时更容易走出箱体，但方向仍以周收盘为准。" : ""}`);
+  }
+  const S = turnStats(R), st = (x, up) => !x.n ? `${up ? "向上突破" : "向下跌破"}没有出现过` : `${up ? "向上突破" : "向下跌破"} ${x.n} 次，其中 ${x.fail} 次在 ${TW.TRACK} 周内变成假突破${x.m ? `；${S.H} 周后${up ? "上涨" : "下跌"}的占 ${(x.win * 100).toFixed(0)}%，平均 ${P(x.avg)}` : ""}`;
+  const hist = `${esc(T)} 过去 ${S.years.toFixed(0)} 年：${st(S.up, true)}。${st(S.dn, false)}。同期任意一周买入，${S.H} 周后上涨的占 ${(S.baseUp * 100).toFixed(0)}%，平均 ${P(S.base)}。${Math.min(S.up.n, S.dn.n) < 10 ? "样本很少，只能当参考。" : ""}早年没有新闻数据，所以这里只检验了价格突破，没有检验新闻催化。`;
+  return { label, short, tone, checks, html: out.map(x => `<p>${x}</p>`).join(""), hist, text: `${label}。${out.join(" ")} ${checks ? "突破那周的确认项：" + checks.map(c => `${c.k}（${c.ok > 0 ? "支持" : c.ok < 0 ? "不支持" : "中性"}）${c.tx}`).join("；") + "。" : ""}历史：${hist}`.replace(/<[^>]+>/g, "") };
+}
+
+// 按需计算并缓存；周线不足 34 根算不出 MA30 和密集区
+function turnFor(C) {
+  if (C.turn !== undefined) return C.turn;
+  C.turn = null;
+  try {
+    const cat = catalysts(C.sent && C.sent.SE ? C.sent.SE.items : null), T = C.r.ticker, spy = REPORT.market && REPORT.market.SPY;
+    const R = turnCalc(C.d, { asOf: REPORT.generated, cat, noVol: /=F$/.test(T), mkt: spy && spy.t && !/=F$/.test(T) ? clean(spy) : null });
+    if (R.L >= 33) C.turn = { R, read: turnRead(R, T) }; else if (cat) C.turn = { R, read: null };
+  } catch (e) { console.error(e); }
+  return C.turn;
+}
+
+const EVC = t => t > 0 ? "#059669" : t < 0 ? "#e11d48" : "#64748b";
+const toneTag = t => t > 0 ? '<span class="pill bull">偏多</span>' : t < 0 ? '<span class="pill bear">偏空</span>' : '<span class="pill neutral">不明</span>';
+
+function turnHtml(C) {
+  const X = turnFor(C); if (!X) return "";
+  const { R, read } = X, rows = R.CA ? Object.entries(R.CA.by).filter(([, v]) => v.ev.length).sort((a, b) => a[0] < b[0] ? 1 : -1) : [];
+  const ck = read && read.checks ? `<div class="muted">突破那一周的确认情况</div><div class="twck">${read.checks.map(c => `<div class="${c.ok > 0 ? "y" : c.ok < 0 ? "x" : "o"}"><b>${c.ok > 0 ? "✓" : c.ok < 0 ? "✗" : "–"} ${esc(c.k)}</b><span>${esc(c.tx)}</span></div>`).join("")}</div>` : "";
+  return `<div class="ptitle">周线变盘 + 新闻催化</div>
+    ${read ? `<div class="twlab ${read.tone}">${esc(read.label)}</div><div class="interp">${read.html}</div>${ck}` : '<p class="muted">上市时间太短，周线均线还算不出来，先只看新闻催化。</p>'}
+    ${read ? '<div class="twchart"></div>' : ""}
+    ${rows.length ? `<details${read ? "" : " open"}><summary>最近的新闻催化（${rows.length} 周）</summary><div class="scroll"><table class="small twev"><tr><th class="l">那一周</th><th class="l">事件</th><th class="l">方向</th><th class="l">代表标题</th></tr>${rows.flatMap(([m, v]) => v.ev.map((e, j) => `<tr><td class="l">${j ? "" : m.slice(5) + " 起"}</td><td class="l"><b>${esc(e.k)}</b> ${e.n} 条</td><td class="l">${toneTag(e.tone)}</td><td class="l"><a href="${esc(e.ex.link || "#")}" target="_blank" rel="noopener">${esc(e.ex.title)}</a></td></tr>`)).join("")}</table></div></details>` : ""}
+    <details><summary>怎么看这张图</summary><div class="interp">
+      <p><b>橙色方框</b>是均线密集区的箱体：MA5/10/20/30 周线的最大差距不超过 ${TW.TH} 个平均周波幅，并且连续 ${TW.RUN} 周以上。上下沿是这段时间的最高价和最低价。</p>
+      <p><b>箭头</b>是变盘：周收盘走出箱体才算，盘中刺破不算。<b>假</b>表示 ${TW.TRACK} 周内又收回箱体，<b>守</b>表示回踩箱顶守住（向下则是反抽不过）。</p>
+      <p><b>圆点</b>是新闻催化，绿色偏多、红色偏空、灰色不明。字代表类型：${EV_TYPES.map(e => `${e.ch}=${e.k}`).join("，")}。同一周至少 3 条同类标题、来自至少 2 家媒体，而且明显多于平时，才会标出来。</p>
+      <p><b>下方副图</b>：紫色是纠缠度，超过虚线（50）算密集；柱子是当周催化的净方向。</p>
+      <p class="muted">局限：新闻只看标题，用词典判断多空，会有误判；新闻只能取到近 8 周，更早的突破没有新闻确认。这个指标不计入综合评分，仅供参考，不构成投资建议。</p></div></details>
+    ${read ? `<details><summary>这个信号在 ${esc(C.r.ticker)} 上准不准</summary><p class="muted">${read.hist}</p></details>` : ""}`;
+}
+
+// ---- 周 K 线图（电脑和手机共用 Lightweight Charts，不依赖国外 CDN） ----
+const TWS = new WeakMap();
+const TW_TF = [["1Y", 52], ["2Y", 104], ["5Y", 260], ["全部", 1e9]];
+const TW_TOG = [["MA", "均线"], ["BOX", "箱体"], ["SIG", "变盘"], ["NEWS", "新闻"]];
+const TW_COL = ["#f59e0b", "#2563eb", "#0891b2", "#7c3aed"];
+const turnClean = el => { const s = TWS.get(el); if (s && s.cleanup) { s.cleanup(); s.cleanup = null; } };
+
+function turnMount(el, C) {
+  turnClean(el);
+  const X = turnFor(C);
+  if (!X || !X.read) { el.innerHTML = '<p class="muted">上市时间太短，画不出周线变盘图。</p>'; return; }
+  if (!window.LightweightCharts) { el.innerHTML = '<p class="muted">图表库加载失败，请刷新页面重试。</p>'; return; }
+  const st = TWS.get(el) || { tf: isMobile() ? "1Y" : "2Y", tog: new Set(TW_TOG.map(x => x[0])) }; TWS.set(el, st);
+  const btn = (k, on, lab, a) => `<button data-${a}="${k}" class="${on ? "on" : ""}">${lab}</button>`;
+  el.innerHTML = `<div class="lwbar">${TW_TF.map(([k]) => btn(k, k === st.tf, k, "tf")).join("")}<i class="twsep"></i>${TW_TOG.map(([k, l]) => btn(k, st.tog.has(k), l, "tg")).join("")}</div>
+    <div class="lwleg"></div><div class="lwmain"></div><div class="lwleg2"></div><div class="lwsub"></div>`;
+  el.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.tf) st.tf = b.dataset.tf;
+    if (b.dataset.tg) st.tog.has(b.dataset.tg) ? st.tog.delete(b.dataset.tg) : st.tog.add(b.dataset.tg);
+    turnMount(el, C);
+  };
+  turnDraw(el, X.R, st);
+}
+
+function turnDraw(el, R, st) {
+  const LC = LightweightCharts, { w, n, M } = R, T = w.t, W = el.clientWidth || window.innerWidth - 40, up = "#16a34a", dn = "#dc2626", on = k => st.tog.has(k);
+  const base = {
+    width: W, localization: { locale: "zh-CN" }, layout: { background: { color: "#ffffff" }, textColor: "#475569", fontSize: 11 }, grid: { vertLines: { color: "#f1f5f9" }, horzLines: { color: "#f1f5f9" } },
+    rightPriceScale: { borderColor: "#e2e8f0", minimumWidth: 64 }, timeScale: { borderColor: "#e2e8f0", rightOffset: 2, fixLeftEdge: true, lockVisibleTimeRangeOnResize: true, minBarSpacing: 0.5 },
+    crosshair: { mode: LC.CrosshairMode.Normal }, handleScroll: { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
+    handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: false }, axisDoubleClickReset: true }, kineticScroll: { touch: true, mouse: false },
+  };
+  const main = LC.createChart(el.querySelector(".lwmain"), { ...base, height: isMobile() ? Math.round(Math.min(380, Math.max(280, W * 0.85))) : 440, timeScale: { ...base.timeScale, visible: false } });
+  const sub = LC.createChart(el.querySelector(".lwsub"), { ...base, height: 150 });
+  const quiet = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+  const ser = a => a.map((v, i) => v == null ? { time: T[i] } : { time: T[i], value: v });
+  const vol = main.addHistogramSeries({ ...quiet, priceScaleId: "vol", priceFormat: { type: "volume" } });
+  main.priceScale("vol").applyOptions({ scaleMargins: { top: 0.86, bottom: 0 } });
+  vol.setData(T.map((t, i) => ({ time: t, value: w.v[i], color: w.c[i] >= w.o[i] ? "rgba(22,163,74,.22)" : "rgba(220,38,38,.22)" })));
+  const K = main.addCandlestickSeries({ upColor: up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn, priceLineVisible: false });
+  K.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.16 } });
+  K.setData(T.map((t, i) => ({ time: t, open: w.o[i], high: w.h[i], low: w.l[i], close: w.c[i] })));
+  if (on("MA")) M.forEach((a, j) => main.addLineSeries({ ...quiet, color: TW_COL[j], lineWidth: j === 3 ? 2 : 1 }).setData(ser(a)));
+  if (on("BOX")) {
+    const cur = R.z || (R.pos && R.pos.z);
+    K.attachPrimitive({
+      updateAllViews() { }, paneViews: () => [{ zOrder: () => "bottom", renderer: () => ({ draw: target => target.useBitmapCoordinateSpace(s => {
+        const ts = main.timeScale(), c = s.context, hx = s.horizontalPixelRatio, vy = s.verticalPixelRatio, half = ts.options().barSpacing / 2;
+        for (const z of R.zones) {
+          const x0 = ts.timeToCoordinate(T[z.draw ?? z.from]), x1 = ts.timeToCoordinate(T[z.last]), y0 = K.priceToCoordinate(z.hi), y1 = K.priceToCoordinate(z.lo);
+          if ([x0, x1, y0, y1].some(v => v == null)) continue;
+          const a = [(x0 - half) * hx, y0 * vy, (x1 - x0 + 2 * half) * hx, (y1 - y0) * vy];
+          c.fillStyle = z === cur ? "rgba(245,158,11,.22)" : "rgba(245,158,11,.12)"; c.fillRect(...a);
+          c.strokeStyle = z === cur ? "#d97706" : "rgba(217,119,6,.5)"; c.lineWidth = hx; c.strokeRect(...a);
+        }
+      }) }) }],
+    });
+    if (cur) [["箱顶", cur.hi], ["箱底", cur.lo]].forEach(([title, price]) => K.createPriceLine({ price, title: isMobile() ? "" : title, color: "#d97706", lineWidth: 1, lineStyle: 2, axisLabelVisible: true }));
+  }
+  const mk = [], EVT = {};
+  if (on("SIG")) for (const e of R.ev) {
+    const below = e.type === "fail" ? !e.up : e.up;
+    mk.push({ i: e.i, position: below ? "belowBar" : "aboveBar", ...(e.type === "break" ? { shape: e.up ? "arrowUp" : "arrowDown", color: e.up ? up : dn, text: e.up ? "突破" : "跌破", size: 1.4 } : e.type === "fail" ? { shape: "square", color: "#d97706", text: "假", size: 0.7 } : { shape: "square", color: e.up ? up : dn, text: "守", size: 0.5 }) });
+    (EVT[e.i] || (EVT[e.i] = [])).push(e.type === "break" ? (e.up ? "向上突破箱体" : "向下跌破箱体") : e.type === "fail" ? "假突破，收回箱体" : e.up ? "回踩守住" : "反抽不过");
+  }
+  if (R.CA) w.mon.forEach((m, i) => {
+    const v = R.CA.by[m]; if (!v || !v.ev.length) return;
+    if (on("NEWS")) mk.push({ i, position: "aboveBar", shape: "circle", color: EVC(v.tone), text: v.ev[0].ch, size: 0.7 });
+    (EVT[i] || (EVT[i] = [])).push("新闻：" + v.ev.map(e => `${e.k}${e.tone > 0 ? "偏多" : e.tone < 0 ? "偏空" : ""}`).join("、"));
+  });
+  K.setMarkers(mk.sort((a, b) => a.i - b.i).map(({ i, ...x }) => ({ time: T[i], ...x })));
+  // 副图：上半是纠缠度，下半是新闻催化方向
+  const fix = (a, b) => ({ autoscaleInfoProvider: () => ({ priceRange: { minValue: a, maxValue: b } }) });
+  const ta = sub.addBaselineSeries({ ...quiet, ...fix(0, 100), baseValue: { type: "price", price: 0 }, topLineColor: "#7c3aed", lineWidth: 1, topFillColor1: "rgba(124,58,237,.4)", topFillColor2: "rgba(124,58,237,.06)", priceFormat: { type: "custom", minMove: 1, formatter: v => v < 0 ? "" : v.toFixed(0) } });
+  ta.setData(ser(R.tight)); ta.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.42 } });
+  ta.createPriceLine({ price: 50, color: "#94a3b8", lineWidth: 1, lineStyle: 2, axisLabelVisible: true });
+  const nb = sub.addHistogramSeries({ ...quiet, ...fix(-1, 1), priceScaleId: "news", base: 0 });
+  nb.setData(T.map((t, i) => { const v = R.CA && R.CA.by[w.mon[i]]; return v && v.ev.length ? { time: t, value: Math.abs(v.net) < 0.08 ? 0.08 : v.net, color: EVC(v.tone) } : { time: t }; }));
+  sub.priceScale("news").applyOptions({ scaleMargins: { top: 0.64, bottom: 0.02 } });
+  let lock = false;
+  const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (lock || !r) return; lock = true; b.timeScale().setVisibleLogicalRange(r); lock = false; });
+  sync(main, sub); sync(sub, main);
+  main.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - TW_TF.find(x => x[0] === st.tf)[1]), to: n + (isMobile() ? 2 : 5) });
+  const idx = new Map(T.map((t, i) => [t, i])), leg = el.querySelector(".lwleg"), leg2 = el.querySelector(".lwleg2");
+  const show = i => {
+    const ch = i ? (w.c[i] / w.c[i - 1] - 1) * 100 : 0, v = R.CA && R.CA.by[w.mon[i]];
+    leg.innerHTML = `<b>${T[i]} 周${w.done[i] ? "" : "（未收盘）"}</b> 开 ${f2(w.o[i])} 高 ${f2(w.h[i])} 低 ${f2(w.l[i])} 收 <b class="${ch >= 0 ? "up" : "down"}">${f2(w.c[i])} ${ch >= 0 ? "+" : ""}${ch.toFixed(2)}%</b><br>${M.map((a, j) => `<span style="color:${TW_COL[j]}">MA${TW.MAS[j]} ${f2(a[i])}</span>`).join(" ")} ${(EVT[i] || []).map(x => `<b>${esc(x)}</b>`).join(" · ")}`;
+    leg2.innerHTML = `<span style="color:#7c3aed">纠缠度 ${f0(R.tight[i])}</span><span>新闻催化 ${!R.CA || w.mon[i] < R.CA.from ? "无数据" : v && v.ev.length ? (v.tone > 0 ? "偏多" : v.tone < 0 ? "偏空" : "不明") : "无"}</span>`;
+  };
+  show(n - 1);
+  const move = p => { const i = p && p.time != null ? idx.get(typeof p.time === "string" ? p.time : `${p.time.year}-${String(p.time.month).padStart(2, "0")}-${String(p.time.day).padStart(2, "0")}`) : null; show(i ?? n - 1); };
+  main.subscribeCrosshairMove(move); sub.subscribeCrosshairMove(move);
+  const ro = new ResizeObserver(() => { const x = el.clientWidth; if (x && Math.abs(x - main.options().width) > 2) { main.applyOptions({ width: x }); sub.applyOptions({ width: x }); } });
+  ro.observe(el);
+  st.cleanup = () => { ro.disconnect(); try { main.remove(); sub.remove(); } catch (e) { } };
+}
+
+function addTurn(card, C) {
+  try {
+    const h = turnHtml(C); if (!h) return;
+    card.querySelector(".chart").insertAdjacentHTML("beforebegin", `<div class="panel soft turn">${h}</div>`);
+    const el = card.querySelector(".twchart"); if (el) turnMount(el, C);
+  } catch (e) { console.error(e); }
+}
+
 // ================= 图表工作台 =================
 const CTX = {}; let MKT = null;
-const WB = { t: null, tf: "1Y", ind: new Set(["MA20", "MA50", "MA200", "SIG", "VOL", "MACD", "RSI"]), cmp: false, cmpSet: new Set() };
+const WB = { t: null, tf: "1Y", ind: new Set(["MA20", "MA50", "MA200", "SIG", "VOL", "MACD", "RSI"]), cmp: false, turn: false, cmpSet: new Set() };
 const TFS = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252], ["3Y", 756], ["5Y", 1260], ["全部", 1e9]];
 const INDS = [["MA20", "MA20"], ["MA50", "MA50"], ["MA200", "MA200"], ["BB", "布林带"], ["ST", "Supertrend"], ["LV", "支撑/阻力"], ["SIG", "有效信号"], ["CHAN", "缠论"], ["VOL", "成交量"], ["MACD", "MACD"], ["RSI", "RSI"], ["KDJ", "KDJ"], ["ADX", "ADX"]];
 const isWide = () => window.innerWidth >= 900;
@@ -1267,7 +1595,7 @@ function wbInit() {
   const ctl = document.getElementById("wbctl");
   ctl.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b || (b.dataset.m == null && !b.dataset.tf)) return;
-    if (b.dataset.m != null) WB.cmp = b.dataset.m === "1";
+    if (b.dataset.m != null) { WB.cmp = b.dataset.m === "1"; WB.turn = b.dataset.m === "2"; }
     if (b.dataset.tf) WB.tf = b.dataset.tf;
     wbCtl(); wbDraw();
   });
@@ -1286,17 +1614,18 @@ function wbCtl() {
   const ks = Object.keys(CTX);
   const btn = (attr, v, on, label) => `<button data-${attr}="${v}" class="${on ? "on" : ""}">${label}</button>`;
   document.getElementById("wbctl").innerHTML = `<div class="wbbar">
-    <span class="grp"><span class="lab">模式</span>${btn("m", 0, !WB.cmp, "单只 K 线")}${btn("m", 1, WB.cmp, "多只对比")}</span>
+    <span class="grp"><span class="lab">模式</span>${btn("m", 0, !WB.cmp && !WB.turn, "单只 K 线")}${btn("m", 2, WB.turn, "周线变盘")}${btn("m", 1, WB.cmp, "多只对比")}</span>
     ${WB.cmp ? `<span class="grp"><span class="lab">对比</span>${ks.map(k => `<label><input type="checkbox" data-c="${esc(k)}" ${WB.cmpSet.has(k) ? "checked" : ""}> ${esc(k)}</label>`).join("")}</span>`
       : `<span class="grp"><span class="lab">股票</span><select id="wbt">${ks.map(k => `<option value="${esc(k)}" ${k === WB.t ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></span>`}
-    ${!WB.cmp && isMobile() ? "" : `<span class="grp"><span class="lab">时间</span>${TFS.map(([k]) => btn("tf", k, k === WB.tf, k)).join("")}</span>`}</div>
-    ${WB.cmp || isMobile() ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}${mgHtml()}`;
+    ${WB.turn || (!WB.cmp && isMobile()) ? "" : `<span class="grp"><span class="lab">时间</span>${TFS.map(([k]) => btn("tf", k, k === WB.tf, k)).join("")}</span>`}</div>
+    ${WB.cmp || WB.turn || isMobile() ? "" : `<div class="wbbar"><span class="grp"><span class="lab">指标</span>${INDS.map(([k, n]) => `<label><input type="checkbox" data-i="${k}" ${WB.ind.has(k) ? "checked" : ""}> ${n}</label>`).join("")}</span></div>`}${mgHtml()}`;
   mgBind();
 }
 
 function wbDraw() {
   const el = document.getElementById("wbchart");
-  Plotly.purge(el); el.innerHTML = "";
+  Plotly.purge(el); turnClean(el); el.onclick = null; el.innerHTML = "";
+  if (WB.turn && CTX[WB.t]) { const X = turnFor(CTX[WB.t]); document.getElementById("wbnote").innerHTML = X && X.read ? `<b>${esc(X.read.label)}</b>。橙色方框是均线密集区，箭头是周收盘突破，圆点是新闻催化。完整解读在「个股」页。` : ""; turnMount(el, CTX[WB.t]); return; }
   if (!WB.cmp && isMobile() && CTX[WB.t]) { document.getElementById("wbnote").innerHTML = ""; lwMount(el, CTX[WB.t], { tf: WB.tf === "5Y" ? "全部" : WB.tf }); return; }
   try { WB.cmp ? wbCompare(el) : wbSingle(el); } catch (e) { console.error(e); el.innerHTML = `<p class="down">图表出错：${esc(e.message)}</p>`; }
 }
@@ -1495,6 +1824,7 @@ function ctxText() {
       L.push(`最近 60 个交易日收盘：${d.t.slice(-60).map((t, j) => `${t.slice(5)} ${f2(d.c[n - 60 + j])}`).join("，")}`);
     }
     if (C.chan) L.push(`缠论（程序化简化版，不计入综合评分）：\n${C.chan.text}`);
+    const X = turnFor(C); if (X && X.read) L.push(`周线变盘 + 新闻催化（不计入综合评分）：${X.read.text}`);
     if (C.soc) L.push(`散户情绪（StockTwits 用户自标）：${C.soc.R.text}`);
     if (C.sent) L.push(`新闻情绪（金融词典打标题，近 7 天）：${C.sent.SR.text}`);
     if (C.newsNote) L.push(C.newsNote);
@@ -1820,14 +2150,15 @@ function overviewTable() {
     const cs = (C.chanSig || []).slice(-1)[0];
     const ch = cs ? `<span class="pill ${cs.buy ? "bull" : "bear"}">${["", "一", "二", "三"][cs.t]}${cs.buy ? "买" : "卖"}</span><div class="muted" style="font-size:12px">${n - 1 - cs.i === 0 ? "今天" : (n - 1 - cs.i) + " 天前"}</div>` : '<span class="muted">-</span>';
     const pos = Math.max(0, Math.min(100, (A.score + 100) / 2));
+    const X = turnFor(C), tw = X && X.read ? `<span class="pill ${X.read.tone}">${esc(X.read.short)}</span><div class="muted" style="font-size:12px">纠缠度 ${X.R.tight[X.R.L].toFixed(0)}</div>` : '<span class="muted">-</span>';
     return `<tr onclick="location.hash='#st/${esc(k)}'"><td class="l tkc"><b>${esc(k)}</b><span>${esc(k === "GC=F" ? "国际金价（COMEX 黄金期货）" : C.r.name || "")}</span></td>
       <td><b>${num(p)}</b><div class="${chg >= 0 ? "up" : "down"}" style="font-size:12px">${pct(chg)}</div></td>
       <td class="l vc"><span class="badge ${toneOf(A.dir)}">${esc(A.label)}</span> <span class="conf"><span class="dots">${dots(A.conf)}</span></span><div class="one">${esc(A.one)}</div></td>
       <td>${C.A ? `<b>${A.score >= 0 ? "+" : ""}${A.score.toFixed(0)}</b><div class="meter"><i style="left:${pos}%"></i></div>` : "-"}</td>
-      <td class="l">${sn}</td><td class="l">${so}</td><td class="l">${ch}</td>
+      <td class="l">${sn}</td><td class="l">${so}</td><td class="l">${tw}</td><td class="l">${ch}</td>
       <td>${sparkSvg(d.c.slice(-63), A.dir === "bull" ? "#059669" : A.dir === "bear" ? "#e11d48" : "#d97706")}</td></tr>`;
   }).join("");
-  return `<div class="tblwrap"><table class="ovt"><thead><tr><th class="l">股票</th><th>价格</th><th class="l">判断（一句话）</th><th>综合分</th><th class="l">新闻情绪</th><th class="l">散户情绪</th><th class="l">缠论最近</th><th>近 3 个月</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="tblwrap"><table class="ovt"><thead><tr><th class="l">股票</th><th>价格</th><th class="l">判断（一句话）</th><th>综合分</th><th class="l">新闻情绪</th><th class="l">散户情绪</th><th class="l">周线变盘</th><th class="l">缠论最近</th><th>近 3 个月</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 function healthCard() {
@@ -1902,7 +2233,7 @@ function render() {
   for (const r of REPORT.tickers) {
     const T = esc(r.ticker);
     const d = r.t ? clean(r) : null;
-    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); const SN = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T); CTX[r.ticker] = { d, I: null, short: true, r, news: filterNews(r), sent: SN, soc: addSocial(stocks.lastElementChild, r, SN ? SN.SR.sc : null, d) }; continue; }
+    if (!r.error && d && d.c.length >= 2 && d.c.length < 80) { renderShort(r, d, T, tiles, stocks); const SN = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T); CTX[r.ticker] = { d, I: null, short: true, r, news: filterNews(r), sent: SN, soc: addSocial(stocks.lastElementChild, r, SN ? SN.SR.sc : null, d) }; addTurn(stocks.lastElementChild, CTX[r.ticker]); continue; }
     if (r.error || !d || d.c.length < 80) {
       tiles.insertAdjacentHTML("beforeend", `<div class="tile"><span class="tk">${T}</span> <span class="down">行情获取失败</span><div class="muted">${esc(r.error || "数据不足")}</div></div>`);
       continue;
@@ -1948,6 +2279,7 @@ function render() {
         <details><summary>近期新闻（${filterNews(r).length}）</summary>${newsList(r)}${errs}</details></div>`);
       CTX[r.ticker].sent = addSent(stocks.lastElementChild, tiles.lastElementChild, r, d, T);
       CTX[r.ticker].soc = addSocial(stocks.lastElementChild, r, CTX[r.ticker].sent ? CTX[r.ticker].sent.SR.sc : null, d);
+      addTurn(stocks.lastElementChild, CTX[r.ticker]);
       const el = stocks.lastElementChild.querySelector(".chart");
       if (isMobile()) lwMount(el, CTX[r.ticker]); else if (window.Plotly) chart(el, d, I, r.cost, days); else el.innerHTML = '<p class="down">图表库加载失败（需要联网访问 cdn.plot.ly）。</p>';
     } catch (e) {
@@ -1961,6 +2293,7 @@ function render() {
     if (C.mkt) continue; const tl = document.querySelector(`#tiles a[href="#st/${CSS.escape(k)}"]`); if (!tl) continue;
     const cs = (C.chanSig || []).slice(-1)[0], n = C.d.c.length, bits = [];
     if (C.soc) bits.push(`散户看多 ${C.soc.R.pctTxt}（${C.soc.R.lab}）`);
+    const X = turnFor(C); if (X && X.read) bits.push(`周线 ${esc(X.read.short)}`);
     if (cs) bits.push(`缠论 ${["", "一", "二", "三"][cs.t]}${cs.buy ? "买" : "卖"} · ${n - 1 - cs.i === 0 ? "今天" : (n - 1 - cs.i) + " 天前"}`);
     if (bits.length) tl.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:2px">${bits.join(" · ")}</div>`);
   }
