@@ -1287,11 +1287,11 @@ const EV_TYPES = [
   { k: "管理层", ch: "管", re: /\b(ceo|cfo|chief executive|chairman)\b.*(resign|depart|step(s|ping)? down|oust|fired|replace|named|appoint)|(resign|depart|step(s|ping)? down|oust|named|appoint).*\b(ceo|cfo|chief executive)\b/i },
   { k: "财报", ch: "财", re: /\bearnings\b|quarterly (results|report|revenue|profit)|\bq[1-4]\b.*(results|revenue|profit|sales)|\beps\b|10-q|10-k/i },
   { k: "业绩指引", ch: "引", re: /guidance|profit warning|(raises?|cuts?|lowers?|lifts?|boosts?) (its )?(outlook|forecast)/i },
-  { k: "评级", ch: "评", re: /upgrad|downgrad|price target|\b(buy|sell|hold|neutral|overweight|underweight|outperform|underperform) rating|initiates? coverage/i },
+  { k: "评级", ch: "评", re: /(rating|stock|shares|analysts?|\bbuy\b|\bsell\b|\bhold\b|outperform|overweight|underweight|neutral).*(up|down)grad|(up|down)grad.*(rating|stock|shares|analysts?|\bbuy\b|\bsell\b|\bhold\b|outperform|overweight|underweight|neutral)|price target|\b(buy|sell|hold|neutral|overweight|underweight|outperform|underperform) rating|initiates? coverage/i },
   { k: "并购合作", ch: "购", re: /acquisition|\bacquires?\b|to acquire|merger|takeover|partnership|partners with|(signs?|strikes?|inks?|reach(es)?) .*\bdeal\b|joint venture/i },
   { k: "回购分红", ch: "回", re: /buyback|repurchase|dividend|stock split/i },
   { k: "宏观政策", ch: "宏", re: /\bfed\b|federal reserve|rate (cut|hike)|interest rates?|inflation|\bcpi\b|jobs report|payrolls?|tariffs?|treasury yields?|geopolitic/i },
-  { k: "新产品", ch: "新", re: /launch|unveil|introduces?|new (chip|model|product|device)|rolls? out/i },
+  { k: "新产品", ch: "新", re: /launch|unveil|introduces?|new (chip|model|product|device)|rolls? out/i, mute: true },
 ];
 // 13F 持仓变动、"该不该买"之类的稿子天天都有，不算事件
 const EV_SKIP = /\?\s*(-[^-]*)?$|shares? (of|in|sold|bought|acquired)|(position|stake|holdings?) in|stocks? to (buy|watch)|here'?s (why|what)|should you/i;
@@ -1318,7 +1318,8 @@ function catalysts(items) {
       const xs = W.ev[E.k]; if (!xs || xs.length < 3 || new Set(xs.map(x => x.source)).size < 2) continue;
       const share = xs.length / W.n, usual = med(mons.filter(k => k !== m && by[k].n >= 5).map(k => (by[k].ev[E.k] || []).length / by[k].n));
       if (share < 1.5 * usual) continue;
-      const dir = x => x.s > 0.2 ? 1 : x.s < -0.2 ? -1 : E.neg ? -1 : 0;
+      // "launch" 在情绪词典里算正面，但发新品本身不等于利好，要有别的正负面词才定方向
+      const dir = x => E.mute && !(x.hits || []).some(h => !/launch/.test(h)) ? 0 : x.s > 0.2 ? 1 : x.s < -0.2 ? -1 : E.neg ? -1 : 0;
       const net = xs.reduce((a, x) => a + dir(x), 0) / xs.length, tone = net >= 0.25 ? 1 : net <= -0.25 ? -1 : 0;
       const ex = xs.filter(x => dir(x) === tone).sort((a, b) => Math.abs(b.s) - Math.abs(a.s))[0] || xs[0];
       ev.push({ k: E.k, ch: E.ch, n: xs.length, net, tone, ex });
@@ -1410,10 +1411,10 @@ function turnRead(R, T) {
   if (pos) {
     const edge = pos.up ? pos.z.hi : pos.z.lo, k = L - pos.i;
     checks = pos.checks; const yes = checks.filter(c => c.ok > 0).length, bad = checks.filter(c => c.ok < 0).length;
-    const strong = yes >= 3 && yes > bad;
-    tone = !strong ? "neutral" : pos.up ? "bull" : "bear";
+    const lv = yes >= 3 && bad <= 1 ? "确认较充分" : yes > bad ? "确认一般" : "确认偏弱";
+    tone = yes <= bad ? "neutral" : pos.up ? "bull" : "bear";
     short = `${pos.up ? "向上突破" : "向下跌破"} ${yes}/${checks.length}`;
-    label = `${pos.up ? "向上突破" : "向下跌破"}${strong ? "，确认较充分" : "，还不够确认"}（${yes}/${checks.length} 项支持）`;
+    label = `${pos.up ? "向上突破" : "向下跌破"}，${lv}（${yes}/${checks.length} 项支持）`;
     out.push(`<b>${w.t[pos.i]} 那周</b>收盘 ${px(w.c[pos.i])}，${pos.up ? "站上" : "跌破"}了均线密集区的箱体（${px(pos.z.lo)}–${px(pos.z.hi)}），${k ? `到现在 ${k} 周` : "就是最近收盘的这一周"}，现价 ${px(p)}。`);
     out.push(pos.retest ? `${wk(pos.retest)} 那周${pos.up ? "回踩箱顶并守住" : "反抽箱底没能站回去"}，假突破的概率降低。` : `还没有出现${pos.up ? "回踩" : "反抽"}，${pos.up ? "回踩箱顶不破" : "反抽箱底不过"}会更可靠。`);
     out.push(`<b>什么情况算错：</b>周收盘${pos.up ? "跌回" : "站回"} ${px(edge)} ${pos.up ? "下方" : "上方"}，就按假突破处理。`);
@@ -1431,7 +1432,7 @@ function turnRead(R, T) {
     if (last) out.push(`上一次变盘是 ${w.t[last.i]} 那周的${last.up ? "向上突破" : "向下跌破"}，当时收盘 ${px(w.c[last.i])}，${last.fail != null ? "后来是假突破" : `现在 ${P(p / w.c[last.i] - 1)}`}。`);
   }
   if (!nw) out.push("新闻催化：没有取到足够的新闻。");
-  else if (!nw.ev.length) out.push("<b>新闻催化：</b>近两周没有集中的事件，暂时缺少推动变盘的消息。");
+  else if (!nw.ev.length) out.push("<b>新闻催化：</b>近两周没有比平时更集中的事件，暂时缺少推动变盘的消息。");
   else {
     const nm = [...new Set(nw.ev.map(e => e.k))].join("、"), dir = nw.tone > 0 ? "偏多" : nw.tone < 0 ? "偏空" : "多空不明";
     out.push(`<b>新闻催化：</b>近两周集中在${esc(nm)}，消息面${dir}。${pos ? (nw.tone === 0 ? "" : (nw.tone > 0) === pos.up ? "和突破方向一致。" : "和突破方向相反，要多留意假突破。") : z ? "有催化时更容易走出箱体，但方向仍以周收盘为准。" : ""}`);
