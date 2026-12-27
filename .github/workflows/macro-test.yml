@@ -14,11 +14,7 @@ jobs:
           TZ: Asia/Shanghai
         run: |
           New-Item -ItemType Directory -Force -Path site | Out-Null
-          ./report.ps1 -NoOpen -Tickers 'GC=F,META' -Out site/index.html
+          ./report.ps1 -NoOpen -Tickers 'META' -Out site/index.html
           Copy-Item lw.js site/lw.js
-      - uses: actions/upload-artifact@v4
-        with:
-          name: site
-          path: |
-            site
-            history/macro.json
+      - run: |
+          node -e 'const h=require("fs").readFileSync("site/index.html","utf8"),i=h.indexOf("const REPORT = ")+15,j=h.indexOf(";\n",i);const m=JSON.parse(h.slice(i,j)).macro;m.outlook="";const b=require("zlib").gzipSync(JSON.stringify(m)).toString("base64");for(let k=0;k<b.length;k+=4000)console.log("MX"+b.slice(k,k+4000))'
