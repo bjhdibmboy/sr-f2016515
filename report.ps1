@@ -4,7 +4,8 @@
 #         or: powershell -ExecutionPolicy Bypass -File report.ps1 [-Tickers GOOGL,AAPL] [-Days 180] [-NewsDays 7]
 #             [-Range 10y] [-Benchmark QQQ] [-CopyTo "C:\Users\me\OneDrive\StockReport"] [-NoOpen]
 # Data: Yahoo Finance chart API (prices), Yahoo Finance / Google News / Bing News RSS (news),
-#       CNN Fear & Greed (optional, best effort). No API key.
+#       CNN Fear & Greed (optional, best effort), FRED CSV (US macro), Fed funds futures. No API key.
+#       outlook.json = hand-curated bank forecasts, FOMC dates and release calendar.
 # For information only, not investment advice.
 
 param(
@@ -210,6 +211,64 @@ foreach ($m in 'SPY', '^VIX', 'TLT', 'HYG', 'IEF') {
 try { $market.cnn = Get-FearGreed; Write-Host ("  CNN Fear & Greed: {0:N0} ({1})" -f $market.cnn.score, $market.cnn.rating) }
 catch { Write-Host "  CNN Fear & Greed unavailable, using own index only" }
 
+# ---- 宏观：FRED（圣路易斯联储，不用 key）+ 利率期货 + 大行观点新闻。单项失败时用上次成功的数据，页面会显示数据日期 ----
+function Get-Fred([string]$id) {
+    $txt = Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=2018-01-01" 3
+    $ds = New-Object System.Collections.ArrayList; $vs = New-Object System.Collections.ArrayList
+    foreach ($line in ($txt -split "`r?`n" | Select-Object -Skip 1)) {
+        $f = $line.Split(','); if ($f.Count -lt 2 -or $f[0] -notmatch '^\d{4}-\d{2}-\d{2}$') { continue }
+        $x = 0.0
+        if ([double]::TryParse($f[1], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$x)) { [void]$ds.Add([int]($f[0] -replace '-', '')); [void]$vs.Add($x) }
+    }
+    if (-not $ds.Count) { throw "no data for $id" }
+    return @{ d = @($ds); v = @($vs) }
+}
+function Get-Closes([string]$t, [string]$rng) {
+    $p = Get-Prices $t $rng
+    $ds = @(); $vs = @()
+    for ($i = 0; $i -lt $p.t.Count; $i++) {
+        if ($null -eq $p.c[$i]) { continue }
+        $ds += [int]([DateTimeOffset]::FromUnixTimeSeconds([int64]$p.t[$i]).UtcDateTime.ToString('yyyyMMdd')); $vs += [math]::Round([double]$p.c[$i], 4)
+    }
+    if (-not $ds.Count) { throw "no data for $t" }
+    return @{ d = $ds; v = $vs }
+}
+
+Write-Host "Fetching macro data ..."
+$macroFile = Join-Path $PSScriptRoot 'history/macro.json'
+$old = $null
+if (Test-Path $macroFile) { try { $old = Get-Content $macroFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Write-Host "  macro cache unreadable" } }
+$series = [ordered]@{}; $macroFail = @()
+$jobs = @()
+foreach ($id in 'DFEDTARU', 'DFEDTARL', 'DFF', 'DGS2', 'DGS10', 'T10Y2Y', 'DFII10', 'T10YIE', 'CPIAUCNS', 'CPILFENS', 'PCEPI', 'PCEPILFE', 'UNRATE', 'PAYEMS', 'ICSA', 'A191RL1Q225SBEA', 'GDPNOW', 'RSAFS', 'UMCSENT', 'BAMLH0A0HYM2', 'NFCI') { $jobs += @{ k = $id; fred = $true } }
+foreach ($id in '^GSPC', 'DX-Y.NYB', 'CL=F') { $jobs += @{ k = $id; fred = $false; rng = '5y' } }
+$mCode = 'FGHJKMNQUVXZ'; $m0 = (Get-Date).ToUniversalTime()
+for ($k = 0; $k -le 12; $k++) { $mm = $m0.AddDays(1 - $m0.Day).AddMonths($k); $jobs += @{ k = "ZQ$($mCode[$mm.Month - 1])$($mm.ToString('yy')).CBT"; fred = $false; rng = '6mo' } }
+foreach ($j in $jobs) {
+    try { $series[$j.k] = if ($j.fred) { Get-Fred $j.k } else { Get-Closes $j.k $j.rng } }
+    catch {
+        $macroFail += $j.k; Write-Host "  $($j.k) failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        if ($old -and $old.($j.k)) { $series[$j.k] = @{ d = @($old.($j.k).d); v = @($old.($j.k).v) } }
+    }
+}
+Write-Host "  macro: $($jobs.Count - $macroFail.Count) of $($jobs.Count) series"
+$gold = $null
+if (-not @($results | Where-Object { $_.ticker -eq 'GC=F' -and $_.t }).Count) { try { $gold = Get-Prices 'GC=F' } catch { Write-Host "  GC=F failed: $($_.Exception.Message)" -ForegroundColor Yellow } }
+$views = [ordered]@{}
+$banks = '("Goldman Sachs" OR JPMorgan OR "Morgan Stanley" OR "Bank of America" OR Citi OR UBS)'
+$vq = [ordered]@{ spx = "$banks `"S&P 500`" (target OR forecast)"; gold = "$banks gold price (target OR forecast)"; fed = "$banks Fed (hike OR cut) forecast" }
+foreach ($k in $vq.Keys) {
+    try {
+        $got = @(Get-Rss "https://news.google.com/rss/search?q=$([uri]::EscapeDataString("$($vq[$k]) when:14d"))&hl=en-US&gl=US&ceid=US:en" 'Google News' | Where-Object { $_.title -and $_.date } | Sort-Object date -Descending | Select-Object -First 8)
+        $views[$k] = @($got | ForEach-Object { [ordered]@{ title = $_.title; link = $_.link; source = $_.source; d = [int]$_.date.ToString('yyyyMMdd') } })
+    } catch { Write-Host "  views $k failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
+$outlook = $null
+$outFile = Join-Path $PSScriptRoot 'outlook.json'
+if (Test-Path $outFile) { $outlook = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8) }   # 原样传给页面解析，避免日期被转换
+$macro = [ordered]@{ series = $series; failed = @($macroFail); gold = $gold; views = $views; outlook = $outlook }
+try { New-Item -ItemType Directory -Force -Path (Split-Path $macroFile) | Out-Null; ConvertTo-Json -InputObject $series -Depth 5 -Compress | Set-Content $macroFile -Encoding UTF8 } catch { Write-Host "  could not save macro cache" }
+
 # ---- StockTwits 情绪快照历史（靠 GitHub Actions 缓存在每次运行之间保留） ----
 $histFile = Join-Path $PSScriptRoot 'history/social.json'
 $hist = @{}
@@ -227,7 +286,7 @@ foreach ($r in $results) {
 }
 try { New-Item -ItemType Directory -Force -Path (Split-Path $histFile) | Out-Null; ConvertTo-Json -InputObject $hist -Depth 5 | Set-Content $histFile -Encoding UTF8 } catch { Write-Host "  could not save social history" }
 
-$data = [ordered]@{ generated = (Get-Date).ToString('yyyy-MM-dd HH:mm'); days = $Days; demo = $false; repo = $env:GITHUB_REPOSITORY; benchmark = $bench; market = $market; tickers = @($results) }
+$data = [ordered]@{ generated = (Get-Date).ToString('yyyy-MM-dd HH:mm'); days = $Days; demo = $false; repo = $env:GITHUB_REPOSITORY; benchmark = $bench; market = $market; macro = $macro; tickers = @($results) }
 $json = $data | ConvertTo-Json -Depth 8 -Compress
 $json = $json.Replace('</', '<\/')   # keep JSON safe inside a script tag
 

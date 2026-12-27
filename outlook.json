@@ -1,0 +1,90 @@
+{
+  "_说明": "大行预测没有免费的自动数据源，这里是人工整理的。每条都要写清楚来源(src)和日期(d)；改完把 asOf 改成整理当天。页面会按日期自动提示哪些已经旧了。",
+  "asOf": "2026-12-27",
+  "groups": [
+    {
+      "id": "spx", "name": "标普 500", "ref": "^GSPC", "unit": "点", "col": "2027 年底目标",
+      "items": [
+        { "who": "德意志银行", "v": 9000, "d": "2026-12-22", "src": "aktien" },
+        { "who": "瑞银研究", "v": 8900, "d": "2026-12-22", "src": "aktien" },
+        { "who": "高盛", "v": 8700, "d": "2026-12-11", "note": "12-11 重申", "src": "aktien" },
+        { "who": "摩根士丹利", "v": 8700, "d": "2026-12-22", "note": "12 个月目标", "src": "aktien" },
+        { "who": "巴克莱", "v": 8700, "d": "2026-12-22", "src": "aktien" },
+        { "who": "汇丰", "v": 8500, "d": "2026-12-22", "src": "aktien" },
+        { "who": "法国兴业", "v": 8500, "d": "2026-12-22", "src": "aktien" },
+        { "who": "花旗", "v": 8300, "d": "2026-12-22", "src": "aktien" },
+        { "who": "富国银行", "v": 8200, "d": "2026-12-22", "src": "aktien" },
+        { "who": "Jefferies", "v": 8200, "d": "2026-12-14", "note": "从 9,000 下调", "src": "aktien" },
+        { "who": "美国银行", "v": 7800, "d": "2026-12-22", "src": "aktien" },
+        { "who": "摩根大通", "v": 7700, "d": "2026-12-15", "note": "从 8,200 下调", "src": "aktien" },
+        { "who": "瑞银财富管理", "v": 7700, "d": "2026-12-18", "note": "从 8,200 下调", "src": "aktien" }
+      ]
+    },
+    {
+      "id": "gold", "name": "黄金", "ref": "GC=F", "unit": "美元/盎司", "col": "2027 年底或四季度",
+      "note": "多数预测早于 12 月 9 日加息，之后可能还会下调。",
+      "items": [
+        { "who": "瑞银", "v": 5000, "d": "2026-12-01", "note": "年底", "src": "bbn" },
+        { "who": "法国兴业", "v": 5000, "d": "2026-11-20", "note": "四季度", "src": "bbn" },
+        { "who": "道明证券", "v": 5000, "d": "2026-12-08", "note": "四季度均价", "src": "bbn" },
+        { "who": "高盛", "v": 4650, "d": "2026-11-17", "note": "年底，从 4,800 下调", "src": "bbn" },
+        { "who": "摩根大通", "v": 4500, "d": "2026-12-07", "note": "四季度，全年均价 4,100", "src": "bbn" },
+        { "who": "ING", "v": 4500, "d": "2026-12-09", "note": "四季度，全年均价 4,200", "src": "bbn" },
+        { "who": "德国商业银行", "v": 4100, "d": "2026-11-24", "note": "年底", "src": "bbn" },
+        { "who": "摩根士丹利", "txt": "下半年回到 5,000 以上", "d": "2026-11-18", "src": "bbn" },
+        { "who": "花旗", "txt": "下半年 4,500，全年均价 4,275", "d": "2026-12-03", "src": "bbn" },
+        { "who": "美国银行", "txt": "全年均价 4,438", "d": "2026-12-03", "src": "bbn" },
+        { "who": "世界黄金协会", "txt": "基准 ±5%；衰退 +10%~20%；高利率 -10%", "d": "2026-12-10", "note": "情景推演，不是预测", "src": "wgc" }
+      ]
+    },
+    {
+      "id": "fed", "name": "美联储利率", "ref": "FFMID", "unit": "%", "col": "2027 年底（区间中值）",
+      "items": [
+        { "who": "摩根士丹利", "v": 4.875, "show": "4.75–5.00", "d": "2026-12-16", "note": "1、3、4 月各加一次", "src": "fedbox" },
+        { "who": "摩根大通", "v": 4.625, "show": "4.50–4.75", "d": "2026-12-16", "note": "1、3 月各加一次", "src": "fedbox" },
+        { "who": "美国银行", "v": 4.625, "show": "4.50–4.75", "d": "2026-12-16", "note": "1、3 月各加一次", "src": "fedbox" },
+        { "who": "德意志银行", "v": 4.625, "show": "4.50–4.75", "d": "2026-12-16", "note": "1、3 月各加一次", "src": "fedbox" },
+        { "who": "巴克莱", "v": 4.625, "show": "4.50–4.75", "d": "2026-12-10", "note": "1、3 月各加一次", "src": "fedbox10" },
+        { "who": "瑞银研究", "v": 4.625, "show": "4.50–4.75", "d": "2026-12-10", "note": "1、3 月各加一次", "src": "fedbox10" },
+        { "who": "法国兴业", "v": 4.375, "show": "4.25–4.50", "d": "2026-12-16", "note": "1 月加一次", "src": "fedbox" },
+        { "who": "汇丰", "v": 4.375, "show": "4.25–4.50", "d": "2026-12-16", "note": "3 月加一次", "src": "fedbox" },
+        { "who": "高盛", "v": 4.125, "show": "4.00–4.25", "d": "2026-12-16", "note": "1 月加、11 月降", "src": "fedbox" },
+        { "who": "富国银行", "v": 4.125, "show": "4.00–4.25", "d": "2026-12-16", "note": "不动", "src": "fedbox" },
+        { "who": "花旗", "v": 3.625, "show": "3.50–3.75", "d": "2026-12-16", "note": "1 月加，之后降三次", "src": "fedbox" }
+      ]
+    },
+    {
+      "id": "ust10", "name": "10 年期美债收益率", "ref": "DGS10", "unit": "%", "col": "2027 年底",
+      "items": [
+        { "who": "高盛", "v": 4.6, "d": "2026-11-16", "src": "gs10y" },
+        { "who": "摩根大通", "txt": "接近 5%", "d": "2026-12-03", "src": "briefs" },
+        { "who": "摩根士丹利", "txt": "接近 5%", "d": "2026-12-03", "src": "briefs" }
+      ]
+    },
+    {
+      "id": "econ", "name": "经济增长与衰退", "col": "观点",
+      "items": [
+        { "who": "高盛", "txt": "未来 12 个月衰退概率 20%（原 15%）", "d": "2026-12-14", "note": "2027 年增速从 2.3% 下调到 2%", "src": "gsrec" },
+        { "who": "美联储官员中值", "txt": "2027 年 GDP +2.5%，核心 PCE 2.7%，失业率 4.2%", "d": "2026-12-09", "note": "点阵图：2027 年底利率 4.6%", "src": "ey" }
+      ]
+    }
+  ],
+  "sources": {
+    "aktien": { "name": "aktiencheck 汇总（12-22）", "url": "https://aktiencheck.de/en/artikel/sp-500-prognose-2027-22-12-2026" },
+    "bbn": { "name": "BBN Times 汇总（12-21）", "url": "https://www.bbntimes.com/financial/gold-price-forecast-2027-what-goldman-ubs-jpmorgan-and-hsbc-expect" },
+    "wgc": { "name": "世界黄金协会", "url": "https://www.gold.org/news-and-events/press-releases/golds-2027-outlook-upside-potential-outweighs-downside-risks" },
+    "fedbox": { "name": "Nacionale 引路透 12-16 统计", "url": "https://www.nacionale.com/en/articles/will-fed-raise-interest-rates-2027-forecast-two-hikes-dot-plot-january-march" },
+    "fedbox10": { "name": "路透 12-10 统计", "url": "https://www.freedom969.com/business/factbox-wall-st-brokerages-expect-fed-to-raise-rates-in-2027-as-inflation-persists" },
+    "gs10y": { "name": "BigGo Finance", "url": "https://finance.biggo.com/news/0abd4df2-9d7a-4043-bdf8-fae689a15d3d" },
+    "briefs": { "name": "Briefs", "url": "https://www.briefs.co/news/wall-street-banks-see-10-year-treasury-yields-easing-by-end/" },
+    "gsrec": { "name": "Nacionale", "url": "https://www.nacionale.com/en/articles/is-us-heading-for-recession-goldman-raises-odds-20-percent-december-2026" },
+    "ey": { "name": "安永解读点阵图", "url": "https://www.ey.com/en_us/insights/strategy/macroeconomics/fomc-meeting" }
+  },
+  "dots": { "d": "2026-12-09", "2027": 4.6, "2028": 4.1, "2029": 3.6, "long": 3.4 },
+  "fomc": ["2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-10-27", "2027-11-17", "2028-01-26"],
+  "calendar": {
+    "非农就业": { "dates": ["2027-01-08", "2027-02-05", "2027-03-05", "2027-04-02", "2027-05-07", "2027-06-04", "2027-07-02", "2027-08-06", "2027-09-03", "2027-10-08", "2027-11-05", "2027-12-03"], "url": "https://www.bls.gov/schedule/news_release/empsit.htm" },
+    "CPI 通胀": { "dates": ["2027-01-13", "2027-02-11", "2027-03-10", "2027-04-13", "2027-05-12", "2027-06-10", "2027-07-14", "2027-08-11", "2027-09-14", "2027-10-14", "2027-11-10", "2027-12-10"], "url": "https://www.bls.gov/schedule/news_release/cpi.htm" },
+    "GDP 和 PCE 通胀": { "dates": ["2027-01-28", "2027-02-25", "2027-03-31", "2027-04-29", "2027-05-27", "2027-06-25", "2027-07-29", "2027-08-25", "2027-09-30", "2027-10-28", "2027-11-24", "2027-12-22"], "url": "https://www.bea.gov/news/schedule/next-year" }
+  }
+}
