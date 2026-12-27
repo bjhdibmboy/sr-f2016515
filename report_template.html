@@ -130,6 +130,17 @@ body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC"
 .twck .y b{color:var(--up)}.twck .x b{color:var(--dn)}.twck .o b{color:var(--mut)}
 .twsep{width:10px}.twev td:first-child{white-space:nowrap}.twev td:last-child{min-width:220px}
 section[hidden]{display:none!important}
+.mcv{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px}.mcv .panel{margin:0;border-left:6px solid #cbd5e1}.mcv .bull{border-left-color:var(--up)}.mcv .bear{border-left-color:var(--dn)}.mcv .neutral{border-left-color:var(--warn)}
+.mclights{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.mclights>div{border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12.5px;line-height:1.45}.mclights b{display:block;font-size:14px;margin-bottom:4px}
+.mc2{display:grid;gap:12px;align-items:start}.mc2>*{min-width:0;margin:0}.mcgap{margin-top:12px}
+.mct td{vertical-align:middle}.mct tr[data-k]{cursor:pointer}.mct tr[data-k]:hover td,.mct tr.on td{background:#f7f8ff}.mct .nm{font-weight:700}.mct .sub{display:block;font-size:12px;color:var(--mut);font-weight:400}.mct .gh td{background:#f8fafc;font-weight:700;font-size:13px;color:var(--mut)}
+.mct .pill,.mclights .pill,.lad .pill{font-size:11.5px;padding:1px 7px}
+.mcchart{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:8px 0}
+.pbx{position:relative;height:8px;background:#e2e8f0;border-radius:4px;min-width:70px}.pbx i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.mini{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;color:inherit;font-size:14px;padding:10px 14px!important;margin:0 0 12px!important}
+.olg{display:grid;gap:12px;align-items:start}.olg>div{min-width:0}.old td{color:var(--mut)}
+@media (min-width:1000px){.mc2{grid-template-columns:1fr 1fr}.olg{grid-template-columns:1fr 1fr}}
+@media (max-width:700px){.mcv{grid-template-columns:1fr}.mclights{grid-template-columns:1fr 1fr}.mct .opt{display:none}}
 .rfb{font:inherit;font-size:13px;font-weight:700;padding:7px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;cursor:pointer}
 .rfb:hover{background:rgba(255,255,255,.1)}
 #toast{position:fixed;right:16px;bottom:16px;z-index:50;max-width:420px;background:#0f172a;color:#e2e8f0;border-radius:12px;padding:12px 36px 12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:14px}
@@ -139,7 +150,7 @@ section[hidden]{display:none!important}
 @media (min-width:1000px){.ovgrid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 @media (min-width:1100px){.sgrid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
 @media (min-width:901px){#tiles{display:none}}
-@media (max-width:900px){section[data-sec="ov"]:not([hidden]){display:flex;flex-direction:column}section[data-sec="ov"] .sec{order:1}#tiles{order:2}section[data-sec="ov"] .ovgrid{order:3;margin-top:12px}#total{order:4}}
+@media (max-width:900px){section[data-sec="ov"]:not([hidden]){display:flex;flex-direction:column}section[data-sec="ov"] .sec{order:1}#tiles{order:2}section[data-sec="ov"] .ovgrid{order:3;margin-top:12px}#total{order:4}section[data-sec="ov"] #mcmini{order:0}}
 @media (max-width:900px){.hd-in{position:relative;gap:6px}.hd h1{font-size:16px}.hd .meta{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100vw - 130px)}.rfb{position:absolute;right:10px;top:8px;padding:4px 10px;font-size:12px}.tabs{width:100%}.tabs a{flex:1;text-align:center;padding:5px 6px;font-size:13px}}
 @media (max-width:900px){#tbl{display:none}.wrap{padding:10px}.hd-in{padding:8px 10px}.stock{padding:14px}}
 @media (max-width:700px){.wrap{padding:8px}.panel,.stock{padding:12px}.tiles{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}th,td{padding:6px 5px}}
@@ -147,17 +158,19 @@ section[hidden]{display:none!important}
 </head>
 <body>
 <header class="hd"><div class="hd-in"><div><h1>持仓 Dashboard</h1><div class="meta" id="meta"></div></div>
-<nav class="tabs" id="tabs"><a href="#ov" data-tab="ov">总览</a><a href="#st" data-tab="st">个股</a><a href="#wb" data-tab="wb">图表</a><a href="#ask" data-tab="ask">问 Claude</a><a href="#fw" data-tab="fw">方法</a></nav><button class="rfb" onclick="refreshNow()" title="让云端立即重新抓取行情和新闻">⟳ 立即更新</button></div></header>
+<nav class="tabs" id="tabs"><a href="#ov" data-tab="ov">总览</a><a href="#mc" data-tab="mc">宏观</a><a href="#st" data-tab="st">个股</a><a href="#wb" data-tab="wb">图表</a><a href="#ask" data-tab="ask">问 Claude</a><a href="#fw" data-tab="fw">方法</a></nav><button class="rfb" onclick="refreshNow()" title="让云端立即重新抓取行情和新闻">⟳ 立即更新</button></div></header>
 <div id="toast" hidden><div class="tb"></div><a href="#" class="tx" onclick="document.getElementById('toast').hidden=true;return false">×</a></div>
 <main class="wrap">
 <section data-sec="ov">
 <div id="demo"></div>
+<div id="mcmini"></div>
 <div class="ovgrid"><div id="market"></div><div id="health"></div></div>
 <div class="sec">持仓一览（点一行看详情）</div>
 <div id="tbl"></div>
 <div class="tiles" id="tiles"></div>
 <div id="total"></div>
 </section>
+<section data-sec="mc" hidden><div id="macro"></div></section>
 <section data-sec="st" hidden><div class="stnav" id="stnav"></div><div id="stocks"></div></section>
 <section data-sec="wb" hidden><div class="panel" id="wb"><div class="ptitle">图表工作台</div><div id="wbctl"></div><div id="wbchart"></div><div class="muted" id="wbnote"></div></div></section>
 <section data-sec="ask" hidden><div class="panel" id="ask"></div></section>
@@ -701,6 +714,7 @@ function frameworkHtml() {
   <li><b>动量、资金、相对强弱做确认。</b>MACD/RSI/背离看动能，OBV/MFI/量比看资金，相对 QQQ 的强弱看资金是不是偏爱它。跑输大盘的股票，反弹往往也弱。</li>
   <li><b>加权打分 + 把握度。</b>各项按权重加总得到 -100 到 +100 的分数。证据越一致、分数越极端，把握越高；震荡市、对技术面不敏感的股票，把握度自动下调。</li>
   <li><b>用周线等变盘。</b>MA5/10/20/30 周线纠缠只说明波动可能放大，不预示方向，底部纠缠也一样（用 94 只美股检验过，低位和高位先向上走出的比例都是六成左右）。等周收盘走出箱体，再看成交量、短期均线、长期方向、大盘和新闻催化是否配合；收回箱体就当假突破。这一项单独显示，不计入综合评分。</li>
+  <li><b>宏观只当背景。</b>「宏观」页把利率、通胀、就业、增长、金融条件按固定规则分成利多利空，不计入个股评分，因为这些规则没有用历史收益检验过。</li>
   <li><b>永远写出“什么情况下我错了”。</b>每个判断都附带翻多和翻空的价格条件。到了就承认判断失效，而不是找理由坚持。</li></ol>`;
 }
 // ================= 渲染 =================
@@ -1728,6 +1742,7 @@ function ctxText() {
     L.push(`情绪分项：${m.comps.map(c => `${c.name} ${c.score}`).join("，")}`);
     L.push(`推理链：\n- ${m.chain.join("\n- ")}\n结论：${m.take}`);
   }
+  if (MAC) L.push(mcText());
   for (const [k, C] of Object.entries(CTX)) {
     if (C.mkt) continue;
     const d = C.d, n = d.c.length, i = n - 1, p = d.c[i], ch = h => n > h ? P(p / d.c[i - h] - 1) : "-";
@@ -2106,7 +2121,257 @@ function healthCard() {
     <div class="kv muted" style="margin-top:8px">去「个股」看每只的完整推理，「问 Claude」可以直接提问。</div></div>`;
 }
 
-const SECS = ["ov", "st", "wb", "ask", "fw"]; let STSEL = null, CURTAB = null;
+// ================= 宏观总览 + 黄金时机 + 大行预测 =================
+// 数据：FRED（美联储数据库）、Yahoo 行情和利率期货每天自动抓；大行预测和发布日历来自仓库里的 outlook.json（人工整理，带日期）
+// 每项指标按固定规则给「对美股」「对黄金」的方向（+1 利多 / 0 中性 / -1 利空，null 不参与）。规则是常识性的，没有用历史收益检验过，也不计入个股评分
+let MAC = null;
+const mcIso = n => { const s = String(n); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}`; };
+const mcDay = (iso, k) => new Date(dayMs(iso) + k * DAYMS).toISOString().slice(0, 10);
+const mcLast = s => s && s.v.length ? s.v[s.v.length - 1] : null;
+const mcLastD = s => s && s.t.length ? s.t[s.t.length - 1] : null;
+// 某天或之前最近一个值
+const mcAt = (s, iso) => { if (!s) return null; let r = null; for (let i = 0; i < s.t.length && s.t[i] <= iso; i++) r = s.v[i]; return r; };
+const mcAgo = (s, days) => s ? mcAt(s, mcDay(mcLastD(s), -days)) : null;
+const mcMap = (s, f) => { if (!s) return null; const o = { t: [], v: [] }; s.t.forEach((t, i) => { const x = f(s.v[i], i, t); if (x != null && isFinite(x)) { o.t.push(t); o.v.push(x); } }); return o.v.length ? o : null; };
+// 同比按日期找去年同月，中间缺一个月也不会错位
+const mcYoy = s => { if (!s) return null; const m = new Map(s.t.map((t, i) => [t, s.v[i]])); return mcMap(s, (x, i, t) => { const b = m.get(`${+t.slice(0, 4) - 1}${t.slice(4)}`); return b ? (x / b - 1) * 100 : null; }); };
+const mcMean = a => { const x = a.filter(v => v != null); return x.length ? x.reduce((p, c) => p + c, 0) / x.length : null; };
+const mcMed = a => { const x = [...a].sort((p, q) => p - q), k = x.length >> 1; return x.length ? x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2 : null; };
+const mcSign = (x, th = 0) => x == null ? null : x > th ? 1 : x < -th ? -1 : 0;
+const mcTone = x => x == null ? "neutral" : x > 0 ? "bull" : x < 0 ? "bear" : "neutral";
+const mcPill = x => x == null ? '<span class="muted">-</span>' : `<span class="pill ${mcTone(x)}">${x > 0 ? "利多" : x < 0 ? "利空" : "中性"}</span>`;
+
+// ---- 利率期货推算每次议息会议后的利率（方法和 CME FedWatch 相近） ----
+// 合约价 = 100 - 当月平均利率。会议后一个月没有会议时，直接用下个月合约；否则按会议前后的天数拆开
+function mcFed(S, O, when) {
+  const code = "FGHJKMNQUVXZ", fut = {}; let fd = null;
+  for (const k of Object.keys(S)) {
+    const m = k.match(/^ZQ([FGHJKMNQUVXZ])(\d\d)\.CBT$/); if (!m) continue;
+    const p = when ? mcAt(S[k], when) : mcLast(S[k]); if (p == null) continue;
+    fut[`20${m[2]}-${String(code.indexOf(m[1]) + 1).padStart(2, "0")}`] = 100 - p;
+    const d = mcLastD(S[k]); if (!fd || d > fd) fd = d;
+  }
+  if (when) fd = when;
+  const eff = S.DFF ? mcAt(S.DFF, fd) : null; if (eff == null || !fd) return null;
+  let ed = null; for (const t of S.DFF.t) if (t <= fd) ed = t;
+  const M = O.fomc.filter(d => d >= ed); if (!M.length) return null;
+  const nextM = ym => { const [y, m] = ym.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+  const N = ym => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate();
+  const memo = {};
+  const post = i => {
+    if (i < 0) return eff; if (i in memo) return memo[i]; memo[i] = null;
+    const ym = M[i].slice(0, 7), D = +M[i].slice(8), n = N(ym), nx = nextM(ym), j = M.findIndex(d => d.slice(0, 7) === nx);
+    if (fut[nx] != null && j < 0) return memo[i] = fut[nx];
+    if (n - D >= 10 && fut[ym] != null) { const pre = post(i - 1); if (pre != null) return memo[i] = (n * fut[ym] - D * pre) / (n - D); }
+    if (j >= 0 && fut[nx] != null) { const after = post(j), Dn = +M[j].slice(8), nn = N(nx); if (after != null) return memo[i] = (nn * fut[nx] - (nn - Dn) * after) / Dn; }
+    return null;
+  };
+  const rows = []; M.forEach((d, i) => { if (d <= fd) return; const r = post(i), pre = post(i - 1); if (r != null && pre != null) rows.push({ d, r, pre, step: (r - pre) / 0.25 }); });
+  return rows.length ? { rows, date: fd, eff: rows[0].pre } : null;
+}
+const mcStep = x => { const p = Math.round(Math.abs(x) * 100); return p < 5 ? "基本不动" : p > 100 ? `${x > 0 ? "加息" : "降息"}超过 25 基点` : `${x > 0 ? "加息" : "降息"}概率 ${p}%`; };
+
+// ---- 黄金右侧信号：收盘突破「最近一个确认过的波段高点」进入右侧，跌破止损位退出 ----
+// 波段高低点：前后各 5 天内最高/最低，所以要等 5 天后才能确认，不偷看
+function mcGold(d) {
+  const n = d.c.length, K = 5, trades = []; let H = null, on = null, pl = null;
+  const lowSince = (a, b) => { let k = a; for (let i = a; i <= b; i++) if (d.l[i] < d.l[k]) k = i; return k; };
+  for (let i = K * 2; i < n; i++) {
+    const k = i - K; let isH = true, isL = true;
+    for (let j = k - K; j <= i; j++) { if (d.h[j] > d.h[k]) isH = false; if (d.l[j] < d.l[k]) isL = false; }
+    if (isL) pl = k;
+    if (on) {
+      if (isL && k > on.i && d.l[k] > on.stop) { on.stop = d.l[k]; on.stopD = d.t[k]; }
+      if (d.c[i] < on.stop) { trades.push(d.c[i] / d.c[on.i] - 1); on = null; H = null; }
+    }
+    if (isH) H = k;
+    if (!on && H != null && d.c[i] > d.h[H]) { const L = lowSince(H, i); on = { i, d: d.t[i], lv: d.h[H], stop: d.l[L], stopD: d.t[L] }; }
+  }
+  const i = n - 1, p = d.c[i], m = k => sma(d.c, k)[i], ma20 = m(20), ma50 = m(50), ma200 = m(200);
+  const w = trades.filter(x => x > 0), l = trades.filter(x => x <= 0);
+  const bt = trades.length ? { n: trades.length, win: w.length / trades.length, aw: mcMean(w), al: mcMean(l), avg: mcMean(trades), years: n / 252 } : null;
+  let trig = null, stop = null;
+  if (on) { trig = { v: on.lv, d: on.d }; stop = { v: on.stop, d: on.stopD }; }
+  else if (H != null) { const L = lowSince(H, i); trig = { v: d.h[H], d: d.t[H] }; stop = { v: d.l[L], d: d.t[L] }; }
+  const low = lowSince(Math.max(0, n - 126), i);
+  let lab, tone, act;
+  if (on && p > ma200) { lab = "右侧，中期趋势也转好"; tone = "bull"; act = `已在 ${on.d} 突破 ${f0(on.lv)}，并站在 200 日均线上方。回踩不破可以拿，收盘跌破 ${f0(on.stop)} 退出。`; }
+  else if (on) { lab = "右侧起点，已突破"; tone = "bull"; act = `已在 ${on.d} 突破 ${f0(on.lv)}，可以小仓试。收盘跌破 ${f0(on.stop)} 退出，站上 200 日均线（${f0(ma200)}）再考虑加仓。`; }
+  else if (trig && p > ma20) { lab = "企稳，还没进右侧"; tone = "neutral"; act = `已站上 20 日均线，但还没突破 ${f0(trig.v)}。先观察。`; }
+  else { lab = "还没进右侧"; tone = "bear"; act = trig ? `先等。收盘站上 ${f0(trig.v)} 才算右侧起点。` : "先等新的波段高点形成。"; }
+  return { d, p, date: d.t[i], ma20, ma50, ma200, on, trig, stop, low: { v: d.l[low], d: d.t[low] }, bt, lab, tone, act };
+}
+
+function mcBuild() {
+  const M = REPORT.macro; if (!M || !M.series) return null;
+  const O = M.outlook ? JSON.parse(M.outlook) : { groups: [], sources: {}, fomc: [], calendar: {} };
+  const S = {}; for (const [k, s] of Object.entries(M.series)) if (s && s.d) { const d = [].concat(s.d); S[k] = { t: d.map(mcIso), v: [].concat(s.v) }; }
+  const gr = REPORT.tickers.find(r => r.ticker === "GC=F" && r.t) || M.gold;
+  let gold = null; if (gr) { const d = clean(gr); if (d.c.length > 260) gold = mcGold(d); }
+  const fed = O.fomc.length ? mcFed(S, O) : null, fed30 = fed ? mcFed(S, O, mcDay(fed.date, -30)) : null;
+  if (S.DFEDTARU && S.DFEDTARL) S.FFMID = mcMap(S.DFEDTARU, (x, i, t) => { const l = mcAt(S.DFEDTARL, t); return l == null ? null : (x + l) / 2; });
+  if (gold) S["GC=F"] = { t: gold.d.t, v: gold.d.c };
+  const R = [];
+  const q = [["前值", 0], ["3 个月前", 91]];
+  // f: 1 = 每天更新，看 3 个月变化；0 = 月度/季度，看前值
+  const add = (g, k, name, sub, s, daily, unit, dg, sig) => {
+    if (!s || s.v.length < 2) { R.push({ g, k, name, sub, miss: true }); return; }
+    const v = mcLast(s), pv = daily ? mcAgo(s, q[1][1]) : s.v[s.v.length - 2], x = sig(v, pv, s) || {};
+    R.push({ g, k, name, sub, ser: s, v, pv, daily, unit, dg, date: mcLastD(s), s: x.s ?? null, a: x.a ?? null, why: x.why || "" });
+  };
+  const G = ["利率", "通胀", "就业", "增长", "金融条件"];
+  // 利率
+  if (fed) {
+    const last = fed.rows[fed.rows.length - 1], far = fed.rows.filter(r => r.d <= mcDay(fed.date, 366)).pop() || last, bp = (far.r - fed.eff) * 100, x = mcSign(-bp, 20);
+    R.push({ g: G[0], k: "PATH", name: "市场预期利率路径", sub: `到 ${far.d.slice(0, 7)} 会议`, txt: `${bp >= 0 ? "+" : ""}${bp.toFixed(0)} 基点`, ptxt: `现在 ${f2(fed.eff)}%`, date: fed.date, s: x, a: x, why: bp > 20 ? "市场认为还要加息，压制估值和黄金" : bp < -20 ? "市场在等降息，对股市和黄金都有利" : "市场认为利率大致不动" });
+  } else R.push({ g: G[0], k: "PATH", name: "市场预期利率路径", sub: "利率期货", miss: true });
+  add(G[0], "DGS10", "10 年期美债收益率", "贷款和估值的锚", S.DGS10, 1, "%", 2, (v, p) => { const x = mcSign(p - v, 0.2); return { s: x, why: x < 0 ? "3 个月明显上升，压估值" : x > 0 ? "3 个月明显回落，利好估值" : "3 个月变化不大" }; });
+  add(G[0], "DFII10", "10 年期实际利率", "扣除通胀，黄金最怕它升", S.DFII10, 1, "%", 2, (v, p) => { const x = mcSign(p - v, 0.15); return { s: x, a: x, why: x < 0 ? "上升，持有黄金的机会成本变高" : x > 0 ? "回落，黄金的压力减轻" : `变化不大${v > 2 ? "，但水平仍偏高" : ""}` }; });
+  add(G[0], "T10Y2Y", "10 年减 2 年利差", "低于 0 叫倒挂，常早于衰退", S.T10Y2Y, 1, "", 2, v => ({ s: v < 0 ? -1 : 0, why: v < 0 ? "倒挂，历史上常早于衰退" : "没有倒挂" }));
+  // 通胀
+  const infl = tgt => (v, p, s) => { const c = v - (mcAgo(s, 92) ?? p), x = c > 0.15 ? -1 : c < -0.15 ? 1 : v > tgt ? -1 : 0; return { s: x, a: x, why: `${c > 0.15 ? "3 个月在升温" : c < -0.15 ? "3 个月在降温" : "3 个月变化不大"}${v > tgt ? "，离 2% 目标还远" : ""}` }; };
+  add(G[1], "CPIAUCNS", "CPI 同比", "消费者物价", mcYoy(S.CPIAUCNS), 0, "%", 1, infl(3));
+  add(G[1], "CPILFENS", "核心 CPI 同比", "不含食品和能源", mcYoy(S.CPILFENS), 0, "%", 1, infl(3));
+  add(G[1], "PCEPI", "PCE 同比", "美联储的目标是 2%", mcYoy(S.PCEPI), 0, "%", 1, infl(3));
+  add(G[1], "PCEPILFE", "核心 PCE 同比", "美联储最看重", mcYoy(S.PCEPILFE), 0, "%", 1, infl(2.8));
+  add(G[1], "T10YIE", "10 年期通胀预期", "债市隐含", S.T10YIE, 1, "%", 2, v => ({ why: v > 2.6 ? "长期通胀预期偏高" : "长期通胀预期还算稳" }));
+  // 就业
+  add(G[2], "UNRATE", "失业率", "升得快说明经济转弱", S.UNRATE, 0, "%", 1, (v, p, s) => { const m = s.v.map((_, i) => i < 2 ? null : (s.v[i] + s.v[i - 1] + s.v[i - 2]) / 3).filter(x => x != null), n = m.length, c = m[n - 1] - Math.min(...m.slice(-13)); return { s: c >= 0.5 ? -1 : c < 0.3 ? 1 : 0, a: c >= 0.5 ? 1 : 0, why: `3 个月均值比一年低点高 ${c.toFixed(1)} 个百分点${c >= 0.5 ? "，达到衰退警戒线（0.5）" : "，警戒线是 0.5"}` }; });
+  const pay = mcMap(S.PAYEMS, (x, i) => i ? (x - S.PAYEMS.v[i - 1]) / 10 : null);
+  add(G[2], "PAYEMS", "非农新增就业", "每月新增", pay, 0, " 万", 1, (v, p, s) => { const a = mcMean(s.v.slice(-3)); return { s: a > 7.5 ? 1 : a < 0 ? -1 : 0, a: a < 0 ? 1 : 0, why: `近 3 个月平均每月 ${a.toFixed(1)} 万` }; });
+  const icsa = mcMap(S.ICSA, (x, i) => i < 3 ? null : (S.ICSA.v[i] + S.ICSA.v[i - 1] + S.ICSA.v[i - 2] + S.ICSA.v[i - 3]) / 4e4);
+  add(G[2], "ICSA", "初请失业金", "4 周平均，每周更新", icsa, 0, " 万", 1, (v, p, s) => { const y = mcAgo(s, 364), c = y ? v / y - 1 : null; return c == null ? {} : { s: c > 0.15 ? -1 : c < 0.05 ? 1 : 0, a: c > 0.15 ? 1 : 0, why: `比一年前 ${P(c)}，${c > 0.15 ? "裁员在增加" : "裁员不多"}` }; });
+  // 增长
+  const gr3 = (v, src) => ({ s: v > 1.5 ? 1 : v < 0.5 ? -1 : 0, a: v < 0 ? 1 : 0, why: v > 2.5 ? `${src}经济偏强，也给了加息空间` : v > 1.5 ? `${src}增长正常` : v > 0 ? `${src}增长放慢` : `${src}经济在收缩` });
+  add(G[3], "A191RL1Q225SBEA", "GDP 环比年率", "按季度公布", S.A191RL1Q225SBEA, 0, "%", 1, v => gr3(v, ""));
+  add(G[3], "GDPNOW", "GDPNow 实时估计", "亚特兰大联储，标的是所估季度", S.GDPNOW, 0, "%", 1, v => gr3(v, "当季"));
+  const cpiY = mcYoy(S.CPIAUCNS);
+  add(G[3], "RSAFS", "零售销售同比", "消费占美国经济大头", mcYoy(S.RSAFS), 0, "%", 1, (v, p, s) => { const c = mcAt(cpiY, mcLastD(s)); return c == null ? {} : { s: v - c > 0.5 ? 1 : v - c < -0.5 ? -1 : 0, why: `扣掉通胀约 ${v - c >= 0 ? "+" : ""}${(v - c).toFixed(1)}%` }; });
+  add(G[3], "UMCSENT", "密歇根消费者信心", "只供参考，不计分", S.UMCSENT, 0, "", 1, (v, p) => ({ why: v > p ? "比上月回升" : v < p ? "比上月回落" : "和上月持平" }));
+  // 金融条件
+  add(G[4], "BAMLH0A0HYM2", "高收益债利差", "公司借钱有多难", S.BAMLH0A0HYM2, 1, "%", 2, (v, p) => ({ s: v > 5 || v - p > 0.75 ? -1 : v < 4 && v - p < 0.4 ? 1 : 0, why: v > 5 || v - p > 0.75 ? "信用压力上升" : v < 4 && v - p < 0.4 ? "信用市场平静" : "略有压力" }));
+  add(G[4], "NFCI", "芝加哥联储金融条件", "低于 0 算宽松", S.NFCI, 1, "", 2, v => ({ s: v < -0.1 ? 1 : v > 0 ? -1 : 0, why: v < 0 ? "比历史平均宽松" : "比历史平均紧" }));
+  add(G[4], "DX-Y.NYB", "美元指数", "美元强，黄金承压", S["DX-Y.NYB"], 1, "", 1, (v, p) => { const c = v / p - 1; return { s: c > 0.05 ? -1 : 0, a: mcSign(-c, 0.015), why: `3 个月 ${P(c)}${c > 0.015 ? "，压制黄金" : c < -0.015 ? "，利好黄金" : ""}` }; });
+  add(G[4], "CL=F", "WTI 原油", "油价带动通胀", S["CL=F"], 1, " 美元", 1, (v, p) => { const c = v / p - 1; return { s: c > 0.15 ? -1 : 0, why: `3 个月 ${P(c)}${c > 0.15 ? "，会推高通胀" : ""}` }; });
+  const grp = G.map(g => { const x = R.filter(r => r.g === g), s = mcMean(x.map(r => r.s)); return { g, s, tone: s == null ? null : mcSign(s, 0.25), n: x.filter(r => r.s != null).length }; });
+  const ss = mcMean(grp.map(g => g.s)), as = mcMean(R.map(r => r.a));
+  const pick = (f, x) => [...new Set(R.filter(r => r[f] === x).map(r => r.name))];
+  const word = x => x == null ? "数据不足" : x > 0.2 ? "偏多" : x < -0.2 ? "偏空" : "中性，多空都有";
+  const V = f => { const x = f === "s" ? ss : as; return { score: x, lab: word(x), tone: mcTone(mcSign(x, 0.2)), up: pick(f, 1), dn: pick(f, -1) }; };
+  return { M, O, S, R, G, grp, fed, fed30, gold, stock: V("s"), au: V("a") };
+}
+
+const mcFmt = (r, x) => x == null ? "-" : num(x, r.dg) + r.unit;
+function mcVerdicts(X) {
+  const card = (t, V, extra) => `<div class="panel ${V.tone}"><div class="ptitle">宏观环境对${t}</div><div class="big ${V.tone === "bull" ? "up" : V.tone === "bear" ? "down" : "warn"}">${V.lab}</div>
+    <div class="kv" style="font-size:14px"><b>利空：</b>${V.dn.map(esc).join("、") || "无"}</div><div class="kv" style="font-size:14px"><b>利多：</b>${V.up.map(esc).join("、") || "无"}</div>${extra}</div>`;
+  const g = X.gold;
+  return `<div class="mcv">${card("美股", X.stock, "")}${card("黄金", X.au, g ? `<div class="kv" style="font-size:14px"><b>价格信号：</b><span class="${g.tone === "bull" ? "up" : g.tone === "bear" ? "down" : "warn"}"><b>${g.lab}</b></span></div>` : "")}</div>
+  <div class="panel"><div class="ptitle">五个方面对美股的影响</div><div class="mclights">${X.grp.map(g => { const rs = X.R.filter(r => r.g === g.g && r.s != null), m = rs.find(r => r.s === g.tone && g.tone !== 0) || rs[0]; return `<div><b>${g.g}</b>${mcPill(g.tone)}<div class="muted" style="font-size:12px;margin-top:4px">${m ? `${esc(m.name)} ${m.txt || mcFmt(m, m.v)}` : "没有数据"}</div></div>`; }).join("")}</div></div>`;
+}
+function mcFedHtml(X) {
+  const F = X.fed; if (!F) return '<div class="panel"><div class="ptitle">美联储加息概率</div><p class="muted">利率期货或有效利率数据暂时缺失。</p></div>';
+  const n = F.rows[0], old = X.fed30 && X.fed30.rows.find(r => r.d === n.d), up = mcLast(X.S.DFEDTARU), lo = mcLast(X.S.DFEDTARL), pk = F.rows.reduce((a, b) => b.r > a.r ? b : a), dots = X.O.dots, ny = n.d.slice(0, 4), ye = F.rows.filter(r => r.d.slice(0, 4) === ny).pop();
+  const mx = Math.max(...F.rows.map(r => Math.abs(r.r - F.eff)), 0.25);
+  return `<div class="panel"><div class="ptitle">美联储加息概率（利率期货推算，${F.date}）</div>
+    <div class="big">${n.d.slice(5)} 会议：${mcStep(n.step)}</div>
+    <div class="kv" style="font-size:14px">现在利率 <b>${f2(lo)}%–${f2(up)}%</b>。市场预期最高到 <b>${f2(pk.r)}%</b>（${pk.d.slice(0, 7)}）${dots && dots[ny] && ye ? `，${ny} 年底 ${f2(ye.r)}%；美联储点阵图是 ${dots[ny].toFixed(1)}%（${dots.d}）` : ""}。${old ? `一个月前，市场预期这次会后利率是 ${f2(old.r)}%，现在是 ${f2(n.r)}%。` : ""}</div>
+    <div class="scroll"><table class="small mct"><tr><th>会议</th><th>会后利率</th><th>比现在</th><th class="l opt">幅度</th><th class="l">这一次</th></tr>${F.rows.map(r => { const c = r.r - F.eff; return `<tr><td style="white-space:nowrap">${r.d}</td><td><b>${f2(r.r)}%</b></td><td>${c >= 0 ? "+" : ""}${(c * 100).toFixed(0)} 基点</td><td class="l opt"><div class="pbx"><i style="width:${(Math.abs(c) / mx * 100).toFixed(0)}%;background:${c >= 0 ? "var(--dn)" : "var(--up)"}"></i></div></td><td class="l">${mcStep(r.step)}</td></tr>`; }).join("")}</table></div>
+    <p class="muted" style="font-size:12px">算法和 CME FedWatch 相近，结果可能差几个百分点。“这一次”是单看那次会议，越远越不准。25 基点 = 0.25%。</p></div>`;
+}
+function mcCalHtml(X) {
+  const today = REPORT.generated.slice(0, 10), ev = [];
+  for (const d of X.O.fomc) ev.push({ d, n: "美联储利率决议", u: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", h: 14 });
+  for (const [n, c] of Object.entries(X.O.calendar)) for (const d of c.dates) ev.push({ d, n, u: c.url, h: 8.5 });
+  // 美东时间换成北京时间：夏令时差 12 小时，冬令时差 13 小时
+  for (const e of ev) { const off = new Date(e.d + "T12:00:00Z").toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", hour12: false }) === "08" ? 12 : 13, h = e.h + off; e.bj = h >= 24 ? mcDay(e.d, 1) : e.d; const x = h % 24; e.tm = `${String(Math.floor(x)).padStart(2, "0")}:${x % 1 ? "30" : "00"}`; }
+  const nx = ev.filter(e => e.bj >= today).sort((a, b) => a.bj < b.bj ? -1 : a.bj > b.bj ? 1 : 0).slice(0, 7);
+  return `<div class="panel"><div class="ptitle">接下来要看的数据（北京时间）</div>${nx.length ? `<table class="small">${nx.map(e => { const k = Math.round((dayMs(e.bj) - dayMs(today)) / DAYMS); return `<tr><td>${e.bj.slice(5)} 周${"日一二三四五六"[new Date(e.bj + "T00:00:00Z").getUTCDay()]} ${e.tm}</td><td class="l"><a href="${esc(e.u)}" target="_blank" rel="noopener">${esc(e.n)}</a></td><td>${k === 0 ? "今天" : k + " 天后"}</td></tr>`; }).join("")}</table>` : '<p class="muted">日历用完了，需要补充下一年的日期。</p>'}
+    <p class="muted" style="font-size:12px">日期来自美联储、劳工统计局和经济分析局的官方日历，官方可能临时改期。</p></div>`;
+}
+function mcGoldHtml(X) {
+  const g = X.gold; if (!g) return '<div class="panel muted">黄金行情获取失败。</div>';
+  const row = (n, v, sub, hit, d) => `<tr><td><b>${n}</b><span class="muted" style="display:block;font-size:12px">${sub}</span></td><td><b>${num(v, 0)}</b></td><td>${P(v / g.p - 1)}</td><td class="l"><span class="pill ${hit ? d : "neutral"}">${hit ? "已触发" : "未触发"}</span></td></tr>`;
+  const b = g.bt;
+  return `<div class="panel mcgap" id="mcgold"><div class="ptitle">黄金：什么时候算进入右侧（COMEX 期货，美元/盎司）</div>
+    <div class="mc2"><div><div class="big ${g.tone === "bull" ? "up" : g.tone === "bear" ? "down" : "warn"}">${g.lab}</div>
+    <div class="kv">收盘 <b>${num(g.p, 1)}</b>（${g.date}）。${esc(g.act)}</div>
+    <div class="scroll"><table class="small lad"><tr><th>信号</th><th>价位</th><th>距现价</th><th class="l">状态</th></tr>
+    ${row("趋势反转", g.ma200, "收盘站上 200 日均线", g.p > g.ma200, "bull")}
+    ${g.trig ? row("右侧起点", g.trig.v, g.on ? `${g.on.d} 收盘突破` : `收盘突破 ${g.trig.d} 的波段高点`, !!g.on, "bull") : ""}
+    ${row("企稳", g.ma20, "收盘站上 20 日均线，只观察", g.p > g.ma20, "bull")}
+    ${g.stop ? row(g.on ? "退出" : "继续转弱", g.stop.v, `跌破 ${g.stop.d} 的低点`, g.p < g.stop.v, "bear") : ""}
+    ${g.low && g.stop && g.low.v < g.stop.v ? row("半年低点", g.low.v, `${g.low.d}，再破就是新一轮下跌`, false, "bear") : ""}</table></div>
+    ${b ? `<p class="muted" style="font-size:12.5px"><b>准不准：</b>按这个规则（突破买、跌破退出）回看近 ${b.years.toFixed(0)} 年，一共 ${b.n} 次，${(b.win * 100).toFixed(0)}% 赚钱，赚的平均 ${P(b.aw)}，亏的平均 ${P(b.al)}，每次平均 ${P(b.avg)}（没算手续费和滑点）。这些年金价大涨，结果偏乐观：2011 年 9 月到 2015 年的下跌期里，同样的规则 15 次只有 2 次赚钱，每次平均 -2.6%。</p>` : ""}</div>
+    <div><div class="lwleg" id="mcgleg"></div><div id="mcgch"></div><div class="muted" style="font-size:12px">橙 / 蓝 / 紫线是 20 / 50 / 200 日均线，虚线是上面的价位。</div></div></div></div>`;
+}
+function mcTable(X) {
+  const rows = X.G.map(g => `<tr class="gh"><td colspan="6">${g}</td></tr>` + X.R.filter(r => r.g === g).map(r => r.miss ? `<tr><td><span class="nm">${r.name}</span><span class="sub">${r.sub}</span></td><td class="l muted" colspan="5">今天没抓到数据</td></tr>`
+    : `<tr ${r.ser ? `data-k="${r.k}"` : ""}><td><span class="nm">${r.name}</span><span class="sub">${r.sub}</span></td><td style="white-space:nowrap"><b>${r.txt || mcFmt(r, r.v)}</b><span class="sub">${/^(A191|GDPNOW)/.test(r.k) ? `${r.date.slice(0, 4)} 年 ${Math.ceil(+r.date.slice(5, 7) / 3)} 季度` : r.date.slice(2, r.daily || r.k === "PATH" || r.k === "ICSA" ? 10 : 7)}</span></td><td class="opt" style="white-space:nowrap">${r.ptxt || mcFmt(r, r.pv)}<span class="sub">${r.ptxt ? "" : r.daily ? "3 个月前" : "前值"}</span></td><td class="l">${mcPill(r.s)}</td><td class="l">${mcPill(r.a)}</td><td class="l opt" style="font-size:13px">${esc(r.why)}</td></tr>`).join("")).join("");
+  const fail = X.M.failed || [];
+  return `<div class="panel mcgap"><div class="ptitle">美国主要宏观指标（点一行看走势）</div><div class="scroll"><table class="mct"><tr><th>指标</th><th>最新</th><th class="opt">对比</th><th class="l">美股</th><th class="l">黄金</th><th class="l opt">怎么看</th></tr>${rows}</table></div>
+    ${fail.length ? `<p class="muted" style="font-size:12px">今天有 ${fail.length} 项没抓到新数据，显示的是上次的数值，看日期就知道。</p>` : ""}
+    <details><summary>利多利空是怎么判断的</summary><p class="muted">每项按固定规则判断：利率、实际利率、美元、油价看 3 个月变化，通胀看趋势和离目标多远，就业看是否快速恶化，增长看快慢，信用看利差。美股先算出五个方面各自的平均，再求总平均，避免利率类指标重复计分；黄金只算和它相关的项目，“-”表示不计入。平均高于 0.2 算偏多，低于 -0.2 算偏空。</p><p class="muted">这些规则是常见的宏观逻辑，没有用历史收益检验过，所以不计入个股综合评分。“3 个月变化”反映的是已经发生的事，市场可能已经提前消化。</p><p class="muted">数据来自 FRED（圣路易斯联储）和 Yahoo。ISM 制造业指数有版权，没有免费的自动数据源，所以没放。</p></details></div>`;
+}
+function mcOutHtml(X) {
+  const O = X.O, today = REPORT.generated.slice(0, 10), age = d => Math.round((dayMs(today) - dayMs(d)) / DAYMS), OLD = 45;
+  if (!O.groups.length) return "";
+  const calc = g => { const vs = g.items.filter(x => x.v != null).map(x => x.v), ref = g.ref ? mcLast(X.S[g.ref]) : null; return { vs, ref, med: mcMed(vs), rate: g.unit === "%" }; };
+  const diff = (c, v) => c.ref == null ? "" : c.rate ? `${v - c.ref >= 0 ? "+" : ""}${((v - c.ref) * 100).toFixed(0)} 基点` : P(v / c.ref - 1);
+  const show = (g, v) => g.unit === "%" ? `${f2(v)}%` : num(v, 0);
+  const sum = O.groups.filter(g => calc(g).vs.length > 2).map(g => { const c = calc(g); return `<div class="cell"><span class="k">${esc(g.name)} · ${c.vs.length} 家中位数</span><br><b style="font-size:19px">${show(g, c.med)}</b> <span class="muted">${c.ref != null ? `比现在 ${diff(c, c.med)}` : ""}</span><br><span class="muted">最高 ${show(g, Math.max(...c.vs))}，最低 ${show(g, Math.min(...c.vs))}</span></div>`; }).join("");
+  const tbl = g => { const c = calc(g), it = [...g.items].sort((a, b) => (b.v ?? -1) - (a.v ?? -1)); return `<div><div class="ptitle" style="margin-top:8px">${esc(g.name)}${c.ref != null ? ` · 现在 ${show(g, c.ref)}` : ""}</div><div class="scroll"><table class="small"><tr><th>机构</th><th class="l">${esc(g.col)}</th>${c.vs.length ? "<th>比现在</th>" : ""}<th>日期</th></tr>${it.map(x => { const s = O.sources[x.src] || {}; return `<tr class="${age(x.d) > OLD ? "old" : ""}"><td><b>${esc(x.who)}</b></td><td class="l"><b>${x.txt ? esc(x.txt) : x.show ? esc(x.show) + "%" : show(g, x.v)}</b>${x.note ? `<span class="muted" style="display:block;font-size:12px">${esc(x.note)}</span>` : ""}</td>${c.vs.length ? `<td>${x.v != null ? diff(c, x.v) : "-"}</td>` : ""}<td style="white-space:nowrap"><a href="${esc(s.url || "#")}" target="_blank" rel="noopener" title="${esc(s.name || "")}">${x.d.slice(2)}</a>${age(x.d) > OLD ? '<span class="warn" style="display:block;font-size:11px">可能过时</span>' : ""}</td></tr>`; }).join("")}</table></div>${g.note ? `<p class="muted" style="font-size:12px">${esc(g.note)}</p>` : ""}</div>`; };
+  const vw = X.M.views || {}, lab = { spx: "标普 500", gold: "黄金", fed: "美联储" };
+  const news = Object.keys(lab).filter(k => vw[k] && [].concat(vw[k]).length).map(k => `<div><div class="ptitle" style="margin-top:8px">${lab[k]}</div><ul class="news">${[].concat(vw[k]).slice(0, 5).map(n => `<li><a href="${esc(/^https?:/.test(n.link) ? n.link : "#")}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="muted">${mcIso(n.d).slice(5)}</span></li>`).join("")}</ul></div>`).join("");
+  return `<div class="panel mcgap" id="mcout"><div class="ptitle">大行怎么看 2027 年</div>
+    <p class="muted" style="margin:2px 0 6px">预测表是人工整理的，截至 <b class="${age(O.asOf) > OLD ? "warn" : ""}">${O.asOf}</b>${age(O.asOf) > OLD ? "，已经超过 45 天，可能过时" : ""}，不会每天自动变。“比现在”每天按最新价格重算。点日期看来源，多数是媒体汇总，不是银行原始报告。</p>
+    <div class="grid">${sum}</div><details ${isMobile() ? "" : "open"}><summary>各家预测明细</summary><div class="olg">${O.groups.map(tbl).join("")}</div></details>
+    ${news ? `<details ${isMobile() ? "" : "open"}><summary>最近两周的大行观点新闻（每天自动更新）</summary><div class="olg">${news}</div></details>` : ""}</div>`;
+}
+function mcMini(X) {
+  const p = (t, V) => `<span>${t} <span class="pill ${V.tone}">${V.lab}</span></span>`, n = X.fed && X.fed.rows[0], g = X.gold;
+  return `<a class="panel mini" href="#mc"><b>宏观</b>${p("美股", X.stock)}${p("黄金", X.au)}${n ? `<span>${n.d.slice(5)} 议息：<b>${mcStep(n.step)}</b></span>` : ""}${g ? `<span>金价：<b>${g.lab}</b>${g.trig && !g.on ? `（等 ${num(g.trig.v, 0)}）` : ""}</span>` : ""}<span style="color:var(--acc)">看详情 →</span></a>`;
+}
+function mcGoldDraw(X) {
+  const g = X.gold, el = document.getElementById("mcgch"); if (!g || !lwReady(el)) return;
+  const d = g.d, T = d.t, n = T.length, W = el.clientWidth || 600, ch = lwChart(el, W, isMobile() ? 280 : 380), up = LW_UP, dn = LW_DN;
+  const K = ch.addCandlestickSeries({ upColor: up, downColor: dn, borderUpColor: up, borderDownColor: dn, wickUpColor: up, wickDownColor: dn, priceLineVisible: false });
+  K.setData(T.map((t, i) => ({ time: t, open: d.o[i], high: d.h[i], low: d.l[i], close: d.c[i] })));
+  for (const [k, c] of [[20, "#f59e0b"], [50, "#2563eb"], [200, "#7c3aed"]]) lwLine(ch, T, sma(d.c, k), c, k === 200 ? 2 : 1);
+  if (g.trig) lwHline(K, g.trig.v, up, g.on ? "已突破" : "右侧起点"); if (g.stop) lwHline(K, g.stop.v, dn, g.on ? "退出" : "转弱");
+  if (g.on) K.setMarkers([{ time: g.on.d, position: "belowBar", color: up, shape: "arrowUp", text: "右侧" }]);
+  lwLink([[ch, K, i => d.c[i]]], T, i => { document.getElementById("mcgleg").innerHTML = `<b>${T[i]}</b> 开 ${f0(d.o[i])} 高 ${f0(d.h[i])} 低 ${f0(d.l[i])} 收 <b>${f0(d.c[i])}</b>`; });
+  ch.timeScale().setVisibleLogicalRange({ from: n - (isMobile() ? 120 : 200), to: n + 3 }); lwFit(el, [ch]);
+}
+function mcRowChart(X, tr) {
+  const old = document.querySelector(".mcrow"), k = tr.dataset.k, same = old && old.dataset.for === k;
+  if (old) { lwClean(old.querySelector(".mcl")); old.previousElementSibling.classList.remove("on"); old.remove(); } if (same) return;
+  const r = X.R.find(x => x.k === k); tr.classList.add("on");
+  tr.insertAdjacentHTML("afterend", `<tr class="mcrow" data-for="${esc(k)}"><td colspan="6" style="text-align:left"><div class="mcchart"><div class="lwleg"></div><div class="mcl"></div><div class="muted" style="font-size:12px">${esc(r.why)}</div></div></td></tr>`);
+  const row = tr.nextElementSibling, el = row.querySelector(".mcl"); if (!lwReady(el)) return;
+  const wrap = tr.closest(".scroll"), W = Math.min(el.clientWidth, wrap.clientWidth - 40), ch = lwChart(el, W, 220, { fmt: v => v.toFixed(r.dg) }), T = r.ser.t, s = lwLine(ch, T, r.ser.v, "#4f46e5", 2);
+  lwLink([[ch, s, i => r.ser.v[i]]], T, i => { row.querySelector(".lwleg").innerHTML = `<b>${esc(r.name)}</b> ${T[i]} <b>${mcFmt(r, r.ser.v[i])}</b>`; });
+  const from = T.findIndex(t => t >= mcDay(T[T.length - 1], -1100)); ch.timeScale().setVisibleLogicalRange({ from, to: T.length }); LWCLEAN.set(el, () => { try { ch.remove(); } catch (e) { } });
+}
+function mcInit() {
+  const box = document.getElementById("macro"); MAC = mcBuild();
+  if (!MAC) { box.innerHTML = '<div class="panel muted">这份报告没有宏观数据，等下次更新。</div>'; return; }
+  const X = MAC;
+  box.innerHTML = mcVerdicts(X) + `<div class="mc2 mcgap">${mcFedHtml(X)}${mcCalHtml(X)}</div>` + mcGoldHtml(X) + mcOutHtml(X) + mcTable(X);
+  document.getElementById("mcmini").innerHTML = mcMini(X);
+  box.addEventListener("click", e => { const tr = e.target.closest("tr[data-k]"); if (tr) mcRowChart(X, tr); });
+  lwLazy(document.getElementById("mcgch"), () => mcGoldDraw(X));
+}
+function mcText() {
+  const X = MAC, g = X.gold, F = X.fed, L = [`\n## 宏观（规则判断，不计入个股评分）\n对美股：${X.stock.lab}；对黄金：${X.au.lab}`];
+  L.push(X.R.filter(r => !r.miss).map(r => `- ${r.name}：${r.txt || mcFmt(r, r.v)}（${r.date}；${r.ptxt || (r.daily ? "3 个月前 " : "前值 ") + mcFmt(r, r.pv)}）${r.why}`).join("\n"));
+  if (F) L.push(`利率期货推算（${F.date}）：${F.rows.map(r => `${r.d} 会后 ${f2(r.r)}%（这次${mcStep(r.step)}）`).join("；")}`);
+  if (g) L.push(`黄金时机：${g.lab}。${g.act} 20/50/200 日均线 ${f0(g.ma20)}/${f0(g.ma50)}/${f0(g.ma200)}`);
+  L.push(`大行预测（人工整理，截至 ${X.O.asOf}）：\n${X.O.groups.map(o => `- ${o.name}（${o.col}）：${o.items.map(x => `${x.who} ${x.txt || x.show || x.v}（${x.d}）`).join("，")}`).join("\n")}`);
+  return L.join("\n");
+}
+
+const SECS = ["ov", "mc", "st", "wb", "ask", "fw"]; let STSEL = null, CURTAB = null;
 function showTab() {
   let [tab, sub] = decodeURIComponent(location.hash.slice(1)).split("/");
   if (!SECS.includes(tab)) { if (tab && document.getElementById(tab) && document.getElementById(tab).classList.contains("stock")) { sub = tab; tab = "st"; } else tab = "ov"; }
@@ -2156,6 +2421,7 @@ function render() {
   MKT = mkt;
   document.getElementById("market").innerHTML = marketPanel(mkt);
   let tv = 0, tc = 0;
+  try { mcInit(); } catch (e) { console.error(e); document.getElementById("macro").innerHTML = `<div class="panel down">宏观页面出错：${esc(e.message)}</div>`; }
 
   for (const r of REPORT.tickers) {
     const T = esc(r.ticker);
