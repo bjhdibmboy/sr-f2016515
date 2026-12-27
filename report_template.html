@@ -714,6 +714,7 @@ function frameworkHtml() {
   <li><b>动量、资金、相对强弱做确认。</b>MACD/RSI/背离看动能，OBV/MFI/量比看资金，相对 QQQ 的强弱看资金是不是偏爱它。跑输大盘的股票，反弹往往也弱。</li>
   <li><b>加权打分 + 把握度。</b>各项按权重加总得到 -100 到 +100 的分数。证据越一致、分数越极端，把握越高；震荡市、对技术面不敏感的股票，把握度自动下调。</li>
   <li><b>用周线等变盘。</b>MA5/10/20/30 周线纠缠只说明波动可能放大，不预示方向，底部纠缠也一样（用 94 只美股检验过，低位和高位先向上走出的比例都是六成左右）。等周收盘走出箱体，再看成交量、短期均线、长期方向、大盘和新闻催化是否配合；收回箱体就当假突破。这一项单独显示，不计入综合评分。</li>
+  <li><b>宏观只当背景。</b>「宏观」页把利率、通胀、就业、增长、金融条件按固定规则分成利多利空，不计入个股评分，因为这些规则没有用历史收益检验过。</li>
   <li><b>永远写出“什么情况下我错了”。</b>每个判断都附带翻多和翻空的价格条件。到了就承认判断失效，而不是找理由坚持。</li></ol>`;
 }
 // ================= 渲染 =================
@@ -2275,8 +2276,8 @@ function mcFedHtml(X) {
   return `<div class="panel"><div class="ptitle">美联储加息概率（利率期货推算，${F.date}）</div>
     <div class="big">${n.d.slice(5)} 会议：${mcStep(n.step)}</div>
     <div class="kv" style="font-size:14px">现在利率 <b>${f2(lo)}%–${f2(up)}%</b>。市场预期最高到 <b>${f2(pk.r)}%</b>（${pk.d.slice(0, 7)}）${dots && dots[ny] && ye ? `，${ny} 年底 ${f2(ye.r)}%；美联储点阵图是 ${dots[ny].toFixed(1)}%（${dots.d}）` : ""}。${old ? `一个月前，市场预期这次会后利率是 ${f2(old.r)}%，现在是 ${f2(n.r)}%。` : ""}</div>
-    <div class="scroll"><table class="small"><tr><th>会议</th><th>会后利率</th><th>比现在</th><th class="l">幅度</th><th class="l">这一次</th></tr>${F.rows.map(r => { const c = r.r - F.eff; return `<tr><td>${r.d}</td><td><b>${f2(r.r)}%</b></td><td>${c >= 0 ? "+" : ""}${(c * 100).toFixed(0)} 基点</td><td class="l"><div class="pbx"><i style="width:${(Math.abs(c) / mx * 100).toFixed(0)}%;background:${c >= 0 ? "var(--dn)" : "var(--up)"}"></i></div></td><td class="l">${mcStep(r.step)}</td></tr>`; }).join("")}</table></div>
-    <p class="muted" style="font-size:12px">算法和 CME FedWatch 相近，结果可能差几个百分点。越远的会议越不准。25 基点 = 0.25%。</p></div>`;
+    <div class="scroll"><table class="small mct"><tr><th>会议</th><th>会后利率</th><th>比现在</th><th class="l opt">幅度</th><th class="l">这一次</th></tr>${F.rows.map(r => { const c = r.r - F.eff; return `<tr><td style="white-space:nowrap">${r.d}</td><td><b>${f2(r.r)}%</b></td><td>${c >= 0 ? "+" : ""}${(c * 100).toFixed(0)} 基点</td><td class="l opt"><div class="pbx"><i style="width:${(Math.abs(c) / mx * 100).toFixed(0)}%;background:${c >= 0 ? "var(--dn)" : "var(--up)"}"></i></div></td><td class="l">${mcStep(r.step)}</td></tr>`; }).join("")}</table></div>
+    <p class="muted" style="font-size:12px">算法和 CME FedWatch 相近，结果可能差几个百分点。“这一次”是单看那次会议，越远越不准。25 基点 = 0.25%。</p></div>`;
 }
 function mcCalHtml(X) {
   const today = REPORT.generated.slice(0, 10), ev = [];
@@ -2301,12 +2302,12 @@ function mcGoldHtml(X) {
     ${row("企稳", g.ma20, "收盘站上 20 日均线，只观察", g.p > g.ma20, "bull")}
     ${g.stop ? row(g.on ? "退出" : "继续转弱", g.stop.v, `跌破 ${g.stop.d} 的低点`, g.p < g.stop.v, "bear") : ""}
     ${g.low && g.stop && g.low.v < g.stop.v ? row("半年低点", g.low.v, `${g.low.d}，再破就是新一轮下跌`, false, "bear") : ""}</table></div>
-    ${b ? `<p class="muted" style="font-size:12.5px"><b>准不准：</b>按这个规则（突破买、跌破退出）回看近 ${b.years.toFixed(0)} 年，一共 ${b.n} 次，${(b.win * 100).toFixed(0)}% 赚钱，赚的平均 ${P(b.aw)}，亏的平均 ${P(b.al)}，每次平均 ${P(b.avg)}（没算手续费和滑点）。次数不多，只能参考。</p>` : ""}</div>
+    ${b ? `<p class="muted" style="font-size:12.5px"><b>准不准：</b>按这个规则（突破买、跌破退出）回看近 ${b.years.toFixed(0)} 年，一共 ${b.n} 次，${(b.win * 100).toFixed(0)}% 赚钱，赚的平均 ${P(b.aw)}，亏的平均 ${P(b.al)}，每次平均 ${P(b.avg)}（没算手续费和滑点）。这些年金价大涨，结果偏乐观：2011 年 9 月到 2015 年的下跌期里，同样的规则 15 次只有 2 次赚钱，每次平均 -2.6%。</p>` : ""}</div>
     <div><div class="lwleg" id="mcgleg"></div><div id="mcgch"></div><div class="muted" style="font-size:12px">橙 / 蓝 / 紫线是 20 / 50 / 200 日均线，虚线是上面的价位。</div></div></div></div>`;
 }
 function mcTable(X) {
   const rows = X.G.map(g => `<tr class="gh"><td colspan="6">${g}</td></tr>` + X.R.filter(r => r.g === g).map(r => r.miss ? `<tr><td><span class="nm">${r.name}</span><span class="sub">${r.sub}</span></td><td class="l muted" colspan="5">今天没抓到数据</td></tr>`
-    : `<tr ${r.ser ? `data-k="${r.k}"` : ""}><td><span class="nm">${r.name}</span><span class="sub">${r.sub}</span></td><td style="white-space:nowrap"><b>${r.txt || mcFmt(r, r.v)}</b><span class="sub">${r.date.slice(2, r.daily || r.k === "PATH" || r.k === "ICSA" ? 10 : 7)}</span></td><td class="opt" style="white-space:nowrap">${r.ptxt || mcFmt(r, r.pv)}<span class="sub">${r.ptxt ? "" : r.daily ? "3 个月前" : "前值"}</span></td><td class="l">${mcPill(r.s)}</td><td class="l">${mcPill(r.a)}</td><td class="l opt" style="font-size:13px">${esc(r.why)}</td></tr>`).join("")).join("");
+    : `<tr ${r.ser ? `data-k="${r.k}"` : ""}><td><span class="nm">${r.name}</span><span class="sub">${r.sub}</span></td><td style="white-space:nowrap"><b>${r.txt || mcFmt(r, r.v)}</b><span class="sub">${/^(A191|GDPNOW)/.test(r.k) ? `${r.date.slice(0, 4)} 年 ${Math.ceil(+r.date.slice(5, 7) / 3)} 季度` : r.date.slice(2, r.daily || r.k === "PATH" || r.k === "ICSA" ? 10 : 7)}</span></td><td class="opt" style="white-space:nowrap">${r.ptxt || mcFmt(r, r.pv)}<span class="sub">${r.ptxt ? "" : r.daily ? "3 个月前" : "前值"}</span></td><td class="l">${mcPill(r.s)}</td><td class="l">${mcPill(r.a)}</td><td class="l opt" style="font-size:13px">${esc(r.why)}</td></tr>`).join("")).join("");
   const fail = X.M.failed || [];
   return `<div class="panel mcgap"><div class="ptitle">美国主要宏观指标（点一行看走势）</div><div class="scroll"><table class="mct"><tr><th>指标</th><th>最新</th><th class="opt">对比</th><th class="l">美股</th><th class="l">黄金</th><th class="l opt">怎么看</th></tr>${rows}</table></div>
     ${fail.length ? `<p class="muted" style="font-size:12px">今天有 ${fail.length} 项没抓到新数据，显示的是上次的数值，看日期就知道。</p>` : ""}
@@ -2343,7 +2344,7 @@ function mcGoldDraw(X) {
   ch.timeScale().setVisibleLogicalRange({ from: n - (isMobile() ? 120 : 200), to: n + 3 }); lwFit(el, [ch]);
 }
 function mcRowChart(X, tr) {
-  const old = document.querySelector(".mct .mcrow"), k = tr.dataset.k, same = old && old.dataset.for === k;
+  const old = document.querySelector(".mcrow"), k = tr.dataset.k, same = old && old.dataset.for === k;
   if (old) { lwClean(old.querySelector(".mcl")); old.previousElementSibling.classList.remove("on"); old.remove(); } if (same) return;
   const r = X.R.find(x => x.k === k); tr.classList.add("on");
   tr.insertAdjacentHTML("afterend", `<tr class="mcrow" data-for="${esc(k)}"><td colspan="6" style="text-align:left"><div class="mcchart"><div class="lwleg"></div><div class="mcl"></div><div class="muted" style="font-size:12px">${esc(r.why)}</div></div></td></tr>`);
@@ -2358,7 +2359,7 @@ function mcInit() {
   const X = MAC;
   box.innerHTML = mcVerdicts(X) + `<div class="mc2 mcgap">${mcFedHtml(X)}${mcCalHtml(X)}</div>` + mcGoldHtml(X) + mcOutHtml(X) + mcTable(X);
   document.getElementById("mcmini").innerHTML = mcMini(X);
-  box.querySelector(".mct").addEventListener("click", e => { const tr = e.target.closest("tr[data-k]"); if (tr) mcRowChart(X, tr); });
+  box.addEventListener("click", e => { const tr = e.target.closest("tr[data-k]"); if (tr) mcRowChart(X, tr); });
   lwLazy(document.getElementById("mcgch"), () => mcGoldDraw(X));
 }
 function mcText() {
