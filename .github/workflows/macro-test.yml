@@ -14,7 +14,7 @@ jobs:
           TZ: Asia/Shanghai
         run: |
           New-Item -ItemType Directory -Force -Path site | Out-Null
-          ./report.ps1 -NoOpen -Out site/index.html
+          ./report.ps1 -NoOpen -Tickers 'GC=F,META' -Out site/index.html
           Copy-Item lw.js site/lw.js
       - uses: actions/upload-artifact@v4
         with:

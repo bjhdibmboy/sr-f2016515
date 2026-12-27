@@ -32,11 +32,11 @@ if (-not $CopyTo -and (Test-Path $cfgFile)) {
     }
 }
 
-function Get-Text([string]$url, [int]$tries = 3) {
+function Get-Text([string]$url, [int]$tries = 3, [string]$agent = $UA) {
     $wait = 2
     for ($k = 1; $k -le $tries; $k++) {
         try {
-            $r = Invoke-WebRequest -Uri $url -UserAgent $UA -UseBasicParsing -TimeoutSec 20 -Headers @{ 'Accept-Language' = 'en-US,en;q=0.9' }
+            $r = Invoke-WebRequest -Uri $url -UserAgent $agent -UseBasicParsing -TimeoutSec 20 -Headers @{ 'Accept-Language' = 'en-US,en;q=0.9' }
             $ms = New-Object System.IO.MemoryStream
             $r.RawContentStream.Position = 0
             $r.RawContentStream.CopyTo($ms)
@@ -213,7 +213,7 @@ catch { Write-Host "  CNN Fear & Greed unavailable, using own index only" }
 
 # ---- 宏观：FRED（圣路易斯联储，不用 key）+ 利率期货 + 大行观点新闻。单项失败时用上次成功的数据，页面会显示数据日期 ----
 function Get-Fred([string]$id) {
-    $txt = Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=2018-01-01" 2
+    $txt = Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=2018-01-01" 2 'stock-dashboard/1.0'   # FRED 会卡住伪装成浏览器的请求，所以用普通标识
     $ds = New-Object System.Collections.ArrayList; $vs = New-Object System.Collections.ArrayList
     foreach ($line in ($txt -split "`r?`n" | Select-Object -Skip 1)) {
         $f = $line.Split(','); if ($f.Count -lt 2 -or $f[0] -notmatch '^\d{4}-\d{2}-\d{2}$') { continue }
