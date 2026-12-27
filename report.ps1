@@ -213,7 +213,7 @@ catch { Write-Host "  CNN Fear & Greed unavailable, using own index only" }
 
 # ---- 宏观：FRED（圣路易斯联储，不用 key）+ 利率期货 + 大行观点新闻。单项失败时用上次成功的数据，页面会显示数据日期 ----
 function Get-Fred([string]$id) {
-    $txt = Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=2018-01-01" 3
+    $txt = Get-Text "https://fred.stlouisfed.org/graph/fredgraph.csv?id=$id&cosd=2018-01-01" 2
     $ds = New-Object System.Collections.ArrayList; $vs = New-Object System.Collections.ArrayList
     foreach ($line in ($txt -split "`r?`n" | Select-Object -Skip 1)) {
         $f = $line.Split(','); if ($f.Count -lt 2 -or $f[0] -notmatch '^\d{4}-\d{2}-\d{2}$') { continue }
@@ -244,10 +244,11 @@ foreach ($id in 'DFEDTARU', 'DFEDTARL', 'DFF', 'DGS2', 'DGS10', 'T10Y2Y', 'DFII1
 foreach ($id in '^GSPC', 'DX-Y.NYB', 'CL=F') { $jobs += @{ k = $id; fred = $false; rng = '5y' } }
 $mCode = 'FGHJKMNQUVXZ'; $m0 = (Get-Date).ToUniversalTime()
 for ($k = 0; $k -le 12; $k++) { $mm = $m0.AddDays(1 - $m0.Day).AddMonths($k); $jobs += @{ k = "ZQ$($mCode[$mm.Month - 1])$($mm.ToString('yy')).CBT"; fred = $false; rng = '6mo' } }
+$fredBad = 0   # FRED 连续失败 3 次就不再等，避免拖慢整份报告
 foreach ($j in $jobs) {
-    try { $series[$j.k] = if ($j.fred) { Get-Fred $j.k } else { Get-Closes $j.k $j.rng } }
+    try { if ($j.fred -and $fredBad -ge 3) { throw 'FRED unavailable, skipped' }; $series[$j.k] = if ($j.fred) { Get-Fred $j.k } else { Get-Closes $j.k $j.rng }; if ($j.fred) { $fredBad = 0 } }
     catch {
-        $macroFail += $j.k; Write-Host "  $($j.k) failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        $macroFail += $j.k; if ($j.fred) { $fredBad++ }; Write-Host "  $($j.k) failed: $($_.Exception.Message)" -ForegroundColor Yellow
         if ($old -and $old.($j.k)) { $series[$j.k] = @{ d = @($old.($j.k).d); v = @($old.($j.k).v) } }
     }
 }
