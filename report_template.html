@@ -782,7 +782,7 @@ function filterNews(r) {
     const t = String(nw.title || "");
     if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false;
     if (tk === "GC=F" && /goldman|gold fields|gold reserve|golden|goldcorp|barrick gold|gold royalty|gold corp|gold mining stock/i.test(t)) return false;
-    const tl = t.toLowerCase();
+    /* mRNA 是技术名词，不算股票代码 MRNA */ const tl = (tk === "MRNA" ? t.replace(/mRNA/g, " ") : t).toLowerCase();
     return keys.some(k => k && new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(tl));
   }).map((nw, k) => ({ nw, k, f: /stock|share|earning|analyst|price target|investor|revenue|sec\b|filing|guidance|downgrad|upgrad|valuation|market|deal|lawsuit|probe|regulat|nasdaq|wall street|rally|slump|sell-?off/i.test(nw.title) ? 0 : 1 }))
     .sort((a, b) => a.f - b.f || a.k - b.k).map(x => x.nw).slice(0, 12);
@@ -1055,7 +1055,7 @@ function newsRelevant(r) {
   const words = String(r.name || "").replace(/[,.()]/g, " ").split(/\s+/).filter(w => w.length > 2 && !stop.has(w.toUpperCase()));
   const alias = { GOOGL: ["google", "alphabet"], GOOG: ["google", "alphabet"], META: ["meta", "facebook"], QQQ: ["nasdaq"], SPY: ["s&p 500", "s&p"], BRK: ["berkshire"], ANT: ["anthropic", "claude"], "GC=F": ["gold", "bullion"] };
   const keys = [tk, ...words.slice(0, 1), ...(alias[tk] || [])].map(w => w.toLowerCase()).filter(Boolean).map(k => new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`));
-  const f = nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; if (tk === "GC=F" && /goldman|gold fields|gold reserve|golden|goldcorp|barrick gold|gold royalty|gold corp|gold mining stock/i.test(t)) return false; const tl = t.toLowerCase(); return keys.some(re => re.test(tl)); };
+  const f = nw => { const t = String(nw.title || ""); if (/\b(call|put)\s*\(|quote\s*(&|&amp;|and)\s*history|option chain/i.test(t)) return false; if (tk === "GC=F" && /goldman|gold fields|gold reserve|golden|goldcorp|barrick gold|gold royalty|gold corp|gold mining stock/i.test(t)) return false; /* mRNA 是技术名词，不算股票代码 MRNA */ const tl = (tk === "MRNA" ? t.replace(/mRNA/g, " ") : t).toLowerCase(); return keys.some(re => re.test(tl)); };
   f.keys = keys; return f;
 }
 
