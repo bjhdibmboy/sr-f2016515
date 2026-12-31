@@ -86,7 +86,8 @@ function Get-News([string]$t, [string]$name = '') {
     $all = @(); $errs = @()
     $enc = [uri]::EscapeDataString($t)
     $word = (($name -replace '[,.()]', ' ').Split(' ', [StringSplitOptions]::RemoveEmptyEntries) | Where-Object { $_.Length -gt 2 -and $_ -notmatch '^(Inc|Corp|Corporation|The|Invesco)$' } | Select-Object -First 1)
-    $q = if ($word) { [uri]::EscapeDataString("$t OR `"$word`"") } else { "$enc+stock" }
+    # 搜索不分大小写，MRNA 会搜出一堆讲 mRNA 技术的文章，所以只搜公司名
+    $q = if ($word -and $t -eq 'MRNA') { [uri]::EscapeDataString("`"$word`"") } elseif ($word) { [uri]::EscapeDataString("$t OR `"$word`"") } else { "$enc+stock" }
     $sources = @(
         @{ name = 'Yahoo'; url = "https://feeds.finance.yahoo.com/rss/2.0/headline?s=$enc&region=US&lang=en-US"; src = 'Yahoo Finance' },
         @{ name = 'Google News'; url = "https://news.google.com/rss/search?q=$q+when:${NewsDays}d&hl=en-US&gl=US&ceid=US:en"; src = 'Google News' },
