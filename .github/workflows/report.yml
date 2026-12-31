@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # 新的更新排队等，不取消正在跑的那次；否则连点几次「立即更新」会一次都跑不完
+  cancel-in-progress: false
 
 jobs:
   build:

@@ -61,7 +61,17 @@ function Get-Prices([string]$t, [string]$rng = $Range) {
             if (-not $res -or -not $res.timestamp) { throw "no data for $t" }
             $q = $res.indicators.quote[0]
             $nm = if ($res.meta.longName) { [string]$res.meta.longName } elseif ($res.meta.shortName) { [string]$res.meta.shortName } else { '' }
-            return @{ t = @($res.timestamp); o = @($q.open); h = @($q.high); l = @($q.low); c = @($q.close); v = @($q.volume); name = $nm }
+            $d = @{ t = @($res.timestamp); o = @($q.open); h = @($q.high); l = @($q.low); c = @($q.close); v = @($q.volume); name = $nm }
+            # 收盘后几个小时内 Yahoo 的当天日线常常还缺收盘价，用同一天的最新成交价补上，否则这一天会被整个丢掉
+            $i = $d.t.Count - 1; $m = $res.meta; $px = $m.regularMarketPrice
+            if ($i -ge 0 -and $null -eq $d.c[$i] -and $px -and $m.regularMarketTime -ge $d.t[$i] -and $m.regularMarketTime - $d.t[$i] -lt 86400) {
+                $d.c[$i] = $px
+                if ($null -eq $d.o[$i]) { $d.o[$i] = $px }
+                if ($null -eq $d.h[$i]) { $d.h[$i] = if ($m.regularMarketDayHigh) { $m.regularMarketDayHigh } else { [Math]::Max($d.o[$i], $px) } }
+                if ($null -eq $d.l[$i]) { $d.l[$i] = if ($m.regularMarketDayLow) { $m.regularMarketDayLow } else { [Math]::Min($d.o[$i], $px) } }
+                if ($null -eq $d.v[$i]) { $d.v[$i] = $m.regularMarketVolume }
+            }
+            return $d
         } catch { $last = $_.Exception.Message }
     }
     throw $last
