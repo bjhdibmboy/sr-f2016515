@@ -158,7 +158,7 @@ section[hidden]{display:none!important}
 </head>
 <body>
 <header class="hd"><div class="hd-in"><div><h1>持仓 Dashboard</h1><div class="meta" id="meta"></div></div>
-<nav class="tabs" id="tabs"><a href="#ov" data-tab="ov">总览</a><a href="#mc" data-tab="mc">宏观</a><a href="#st" data-tab="st">个股</a><a href="#wb" data-tab="wb">图表</a><a href="#ask" data-tab="ask">问 Claude</a><a href="#fw" data-tab="fw">方法</a></nav><button class="rfb" onclick="refreshNow()" title="让云端立即重新抓取行情和新闻">⟳ 立即更新</button></div></header>
+<nav class="tabs" id="tabs"><a href="#ov" data-tab="ov">总览</a><a href="#mc" data-tab="mc">宏观</a><a href="#st" data-tab="st">个股</a><a href="#wb" data-tab="wb">图表</a><a href="#ask" data-tab="ask">问 Claude</a><a href="#fw" data-tab="fw">方法</a></nav><button class="rfb" id="rfb" onclick="refreshNow()" title="让云端立即重新抓取行情和新闻">⟳ 立即更新</button></div></header>
 <div id="toast" hidden><div class="tb"></div><a href="#" class="tx" onclick="document.getElementById('toast').hidden=true;return false">×</a></div>
 <main class="wrap">
 <section data-sec="ov">
@@ -1925,7 +1925,7 @@ function mgBind() {
     list.style.display = "none"; q.value = "";
     if (CTX[t]) { WB.cmp = false; WB.t = t; wbCtl(); wbDraw(); return; }
     const s = (MG.syms || []).find(x => x[0] === t);
-    setMsg(`<b>${esc(t)}</b>${s ? "（" + esc(s[1]) + "）" : ""} 还不在你的列表里。网页上的行情是云端定时生成的，添加后云端会重新生成一次（约 3 分钟）。 <button class="pri" data-add="${esc(t)}" style="font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer">添加 ${esc(t)}</button>`);
+    setMsg(`<b>${esc(t)}</b>${s ? "（" + esc(s[1]) + "）" : ""} 还不在你的列表里。网页上的行情是云端定时生成的，添加后云端会重新生成一次（约 5 分钟）。 <button class="pri" data-add="${esc(t)}" style="font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer">添加 ${esc(t)}</button>`);
   }
 }
 
@@ -1969,7 +1969,7 @@ function mgRun(t, add) {
   MG.queue = MG.queue.then(() => ghEditHoldings(t, add)).then(sha => {
     if (!sha) { setMsg(`${esc(t)} ${add ? "已经在列表里了" : "不在列表里"}。`); return; }
     MG.pending.push((add ? "+" : "−") + t);
-    setMsg(`已提交：${esc(MG.pending.join("  "))}。云端正在重新生成报告，完成后这里会提示你刷新（约 3 分钟）。`);
+    setMsg(`已提交：${esc(MG.pending.join("  "))}。云端正在重新生成报告，完成后这里会提示你刷新（约 5 分钟）。`);
     mgWatch(sha);
   }).catch(e => {
     setMsg(`<span class="down">${esc(e.message)}</span>`);
@@ -1997,19 +1997,38 @@ async function ghEditHoldings(t, add) {
   }
 }
 
-function mgWatch(sha) {
-  const repo = repoName(), msg = document.getElementById("mgmsg"), t0 = Date.now();
+const RF_LS = "refresh_run"; // 正在等的那次更新：{sha, t0}。刷新页面后接着等，不用再点一次
+const RFB_TXT = "⟳ 立即更新";
+function rfBtn(t) { const b = document.getElementById("rfb"); if (b) b.textContent = t || RFB_TXT; }
+function mgStop() { clearInterval(MG.timer); MG.timer = null; lsSet(RF_LS, ""); rfBtn(); }
+function mgWatch(sha, t0 = Date.now()) {
+  const repo = repoName();
   clearInterval(MG.timer);
-  MG.timer = setInterval(async () => {
-    if (Date.now() - t0 > 12 * 60 * 1000) { clearInterval(MG.timer); setMsg(MG.msg + " 等了很久还没完成，稍后手动刷新看看。"); return; }
+  lsSet(RF_LS, JSON.stringify({ sha, t0 }));
+  const what = () => esc(MG.pending.join("  ") || "手动更新"), mins = () => Math.floor((Date.now() - t0) / 60000);
+  const tick = async () => {
+    if (Date.now() - t0 > 15 * 60 * 1000) { mgStop(); setMsg("等了 15 分钟还没完成，稍后刷新页面看看。"); return; }
+    rfBtn(`更新中 ${mins()} 分`);
     try {
       const r = await fetch(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs`, { cache: "no-store" }); if (!r.ok) return;
       const runs = (await r.json()).check_runs || [], dep = runs.find(x => x.name === "deploy"), bad = runs.find(x => x.conclusion && x.conclusion !== "success" && x.conclusion !== "skipped");
-      if (bad) { clearInterval(MG.timer); setMsg(`<span class="down">云端生成失败（${esc(bad.name)}）。可能是代码不存在。</span>`); return; }
-      if (dep && dep.status === "completed") { clearInterval(MG.timer); setMsg(`完成：${esc(MG.pending.join("  "))}。<a href="#" onclick="location.reload();return false"><b>点这里刷新页面</b></a>（如果还是旧的，再等半分钟刷新）。`); MG.pending = []; }
-      else setMsg(`已提交：${esc(MG.pending.join("  "))}。云端${runs.length ? "正在生成" : "排队中"}…（已等 ${Math.round((Date.now() - t0) / 1000)} 秒）`);
+      if (bad) { mgStop(); MG.pending = []; setMsg(bad.conclusion === "cancelled" ? "这次更新被后来的一次更新取代了，过几分钟刷新页面看看。" : `<span class="down">云端生成失败（${esc(bad.name)}）。${what() === "手动更新" ? "请稍后再试。" : "可能是代码不存在。"}</span>`); return; }
+      if (dep && dep.status === "completed") { const w = what(); mgStop(); setMsg(`完成：${w}。<a href="#" onclick="location.reload();return false"><b>点这里刷新页面</b></a>（如果还是旧的，再等半分钟刷新）。`); MG.pending = []; }
+      else setMsg(`${what()}：云端${runs.length ? "正在生成" : "排队中"}，一共约 5 分钟，已等 ${mins()} 分钟。不用再点，完成后这里会提示。`);
     } catch (e) { }
-  }, 15000);
+  };
+  MG.timer = setInterval(tick, 30000); // GitHub 不带授权每小时只能查 60 次
+  rfBtn(`更新中 ${mins()} 分`);
+}
+function mgResume() {
+  try { const x = JSON.parse(lsGet(RF_LS) || "null"); const gen = Date.parse(REPORT.generated.replace(" ", "T") + ":00+08:00"); if (x && x.sha && !(gen > x.t0) && Date.now() - x.t0 < 15 * 60 * 1000) mgWatch(x.sha, x.t0); else if (x) lsSet(RF_LS, ""); } catch (e) { lsSet(RF_LS, ""); }
+}
+// 云端有没有正在跑或排队的更新（别的设备点的、定时的也算）；查不到就当没有
+async function runningRun(repo) {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/actions/runs?per_page=5`, { cache: "no-store" }); if (!r.ok) return null;
+    return ((await r.json()).workflow_runs || []).find(x => x.status !== "completed" && x.head_branch === "main") || null;
+  } catch (e) { return null; }
 }
 
 // ================= 散户情绪（StockTwits：发帖人自己标注看多/看空） =================
@@ -2394,10 +2413,13 @@ function refreshNow() {
   doRefresh();
 }
 function doRefresh() {
+  if (MG.timer) { setMsg("已经有一次更新在跑了，一共约 5 分钟，不用再点，完成后这里会提示你刷新。"); return; }
   if (MG.busy) return; MG.busy = true;
   setMsg("正在通知云端重新生成…");
   MG.queue = MG.queue.then(async () => {
     const repo = repoName(); if (!repo) throw new Error("本地打开的页面不能手动更新。");
+    const on = await runningRun(repo);
+    if (on) { setMsg("云端已经有一次更新在跑了，不用再点，完成后这里会提示你刷新。"); mgWatch(on.head_sha, Date.parse(on.created_at) || Date.now()); return; }
     const H = { Authorization: "Bearer " + lsGet(GH_LS), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
     const url = `https://api.github.com/repos/${repo}/contents/refresh.txt`;
     const g = await fetch(url + "?ref=main&t=" + Date.now(), { headers: H, cache: "no-store" });
@@ -2405,7 +2427,7 @@ function doRefresh() {
     const p = await fetch(url, { method: "PUT", headers: H, body: JSON.stringify({ message: "Manual refresh (from dashboard)", content: b64e(`last manual refresh: ${new Date().toISOString()}\n`), ...(sha ? { sha } : {}), branch: "main" }) });
     if (!p.ok) throw new Error(`触发失败（${p.status}）${p.status === 401 ? "：token 无效或过期" : p.status === 403 || p.status === 404 ? "：token 没有这个仓库的写权限" : ""}`);
     MG.pending.push("手动更新");
-    setMsg("已触发更新，云端正在重新抓行情和新闻，大约 3–4 分钟，完成后会提示你刷新。");
+    setMsg("已触发更新，云端正在重新抓行情和新闻，大约 5 分钟，不用再点，完成后会提示你刷新。");
     mgWatch((await p.json()).commit.sha);
   }).catch(e => { setMsg(`<span class="down">${esc(e.message)}</span>`); if (/401|无效/.test(e.message)) lsSet(GH_LS, ""); }).finally(() => { MG.busy = false; });
 }
@@ -2413,6 +2435,7 @@ function doRefresh() {
 function render() {
   if (!REPORT) { document.getElementById("meta").textContent = "没有数据：请运行 run.bat 生成报告。"; return; }
   document.getElementById("meta").textContent = `更新于 ${REPORT.generated} · 仅供学习参考，不构成投资建议`;
+  mgResume();
   if (REPORT.demo) document.getElementById("demo").innerHTML = '<p class="down"><b>示例模式：以下为随机模拟数据，不是真实行情。</b></p>';
   document.getElementById("framework").innerHTML = frameworkHtml();
   const bench = REPORT.benchmark && REPORT.benchmark.t ? { ticker: REPORT.benchmark.ticker, ...clean(REPORT.benchmark) } : null;
